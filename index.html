@@ -518,7 +518,7 @@ const DEFAULT_SETTINGS = {
   deck: {I:1,J:1,L:1,O:1,S:1,T:1,Z:1,A:1,X:1}, deckV: 2   // 本来のルール：各カード1枚ずつ（計9枚）
 };
 const PRESETS = {
-  food: ['枝豆','唐揚げ','ポテトフライ','だし巻き玉子','冷奴','刺身盛り','シーザーサラダ','たこわさ','もつ煮','餃子','焼きそば','ホッケ','軟骨揚げ','漬物盛り','焼きおにぎり','お茶漬け'],
+  food: ['枝豆','唐揚げ','ポテトフライ','だし巻き玉子','冷奴','刺身盛り','シーザーサラダ','たこわさ','もつ煮','餃子','焼きそば','ホッケ','軟骨揚げ','漬物盛り','焼きおにぎり','お茶漬け','ねぎま','つくね','皮','サーモン','まぐろ','えび','大根','たまご'],
   drink:['生ビール','ハイボール','レモンサワー','ウーロンハイ','緑茶ハイ','日本酒','梅酒','ウーロン茶','コーラ','水'],
   pair: ['ねぎま','もも','つくね','皮','ぼんじり','砂肝','サーモン','まぐろ','えび','大根','たまご','こんにゃく','ちくわ'],
 };
@@ -624,6 +624,8 @@ function load(){
     if ((s.settings||{}).ttV !== 2){
       Object.assign(m.settings, {ttTarget: 10000, ttCost: 0, delCount: 10, ttInterval: 60, ttV: 2});
     }
+    if (Array.isArray(m.menu)) m.menu.forEach(x => { if (x.type === 'pair'){ x.type = 'food'; x.qty = 1; } });
+    m.carry = 0;
     if (m.wild > 0){ m.bonusW = (m.bonusW||0) + m.wild; if (m.deck) m.deck.W = (m.deck.W||0) + m.wild; m.wild = 0; }
     return m;
   } catch(e){ return null; }
@@ -1086,10 +1088,10 @@ function openMenuInput(){
   };
   return modal({
     title:'🍽 飲食を登録', cls:'tall',
-    html:`<div class="seg" id="mType">
+    html:`<div class="seg" id="mType" style="grid-template-columns:1fr 1fr">
         <button data-t="food" class="on">🍽 料理<small>完食で+1</small></button>
         <button data-t="drink">🍺 ドリンク<small>飲み切りで+1</small></button>
-        <button data-t="pair">🍢 串・寿司等<small>2個で+1</small></button></div>
+</div>
       <div class="seclbl">① 食べた・飲んだものを選ぶ<small>タップで選択／もう一度で解除・複数OK</small></div>
       <div class="chips wrap" id="mChips"></div>
       <div class="addrow"><input id="mName" class="tinput" placeholder="候補にないものは入力" autocomplete="off" enterkeyhint="done"><button class="btn" id="mAdd">＋ 選ぶ</button></div>
@@ -1142,7 +1144,7 @@ function openHistory(){
   const f = S.menu.filter(m => m.type === 'food').length, d = S.menu.filter(m => m.type === 'drink').length;
   const p = S.menu.filter(m => m.type === 'pair').reduce((a,m) => a + m.qty, 0);
   const t = ts => new Date(ts).toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'});
-  return alertM('📋 注文履歴', `<div class="sum"><div><b>${f}</b><small>料理（品）</small></div><div><b>${d}</b><small>ドリンク（杯）</small></div><div><b>${p}</b><small>串・寿司等（個）</small></div></div>
+  return alertM('📋 注文履歴', `<div class="sum" style="grid-template-columns:1fr 1fr"><div><b>${f + S.menu.filter(m => m.type === 'pair').length}</b><small>料理（品）</small></div><div style="border-right:none"><b>${d}</b><small>ドリンク（杯）</small></div></div>
     <div class="list">${S.menu.slice().reverse().map(m => `<div class="li"><span class="ic">${TYPE_ICON[m.type]}</span><span class="nm">${esc(m.name)}${m.type==='pair'?` ×${m.qty}`:''}</span><span class="gn">${m.type==='pair' ? '' : '+1'}</span><span class="tm">${t(m.t)}</span></div>`).join('') || '<p style="color:var(--sub)">まだ何も登録されていません</p>'}</div>`);
 }
 
@@ -1367,7 +1369,7 @@ function showResult(){
   const mins = S.startedAt ? Math.round(((S.clearedAt||Date.now()) - S.startedAt)/60000) : 0;
   return modal({ title:'🎉 GAME CLEAR 🎉', cls:'good',
     html:`<div class="bigmsg">一番下の段を消しました！<br>ごちそうさまでした🍻</div>
-      <div class="sum"><div><b>${f}</b><small>料理（品）</small></div><div><b>${d}</b><small>ドリンク（杯）</small></div><div><b>${p}</b><small>串・寿司等</small></div>
+      <div class="sum"><div><b>${f}</b><small>料理（品）</small></div><div><b>${d}</b><small>ドリンク（杯）</small></div><div><b>${S.stats.lines}</b><small>消したライン</small></div>
       <div><b>${S.stats.draws}</b><small>引いたカード</small></div><div><b>${S.stats.jokers}</b><small>ジョーカー</small></div><div><b>${mins}</b><small>経過（分）</small></div></div>`,
     buttons:[{label:'盤面を見る', value:null}, {label:'🔄 新しいゲーム', value:'new', cls:'primary'}]
   }).then(r => { if (r === 'new') ACTIONS.newGame(); });
@@ -1466,7 +1468,7 @@ function openHowto(){
   return alertM('❓ 遊び方', `<div class="howto">
     <h3>① 盤面づくり（フェーズ1）</h3><p>操作はスワイプ：画面タップで回転、横スワイプで移動、下スワイプで速く落とす、上スワイプで一番下までドロップ（設定でボタン表示も可）。普通にテトリス。10ライン消すごとにレベルが上がって落下が速くなり、さらに時間が経つほど速くなる（時間加速は設定で調整可）。ゲームオーバーになった瞬間の盤面がそのまま本番のスタート盤面に。エディタで微調整もOK。</p>
     <p>すぐ遊びたいときは、タイトルの「🎲 ランダム盤面ですぐ始める」で、ゲームオーバー風の盤面を自動で作ってスタートできます。</p>
-    <h3>② 飲み食いしてストックを稼ぐ</h3><ul><li>料理を完食 / ドリンクを飲み切る → ストック+1</li><li>串・寿司・おでんは2個で+1（端数は持ち越し）</li><li>「飲食を登録」で食べた・飲んだものを候補からタップで選び（複数OK）、「完食・登録」でまとめて登録。同じメニューのおかわりもOK。注文履歴の「＋」でも登録でき、押し間違いは「−」で戻せる</li></ul>
+    <h3>② 飲み食いしてストックを稼ぐ</h3><ul><li>料理を完食 / ドリンクを飲み切る → ストック+1</li><li>串もの・寿司・おでんなどをどう数えるかは各自の判断で（登録は「料理」から）</li><li>「飲食を登録」で食べた・飲んだものを候補からタップで選び（複数OK）、「完食・登録」でまとめて登録。同じメニューのおかわりもOK。注文履歴の「＋」でも登録でき、押し間違いは「−」で戻せる</li></ul>
     <h3>③ カードを引いてブロックを置く</h3><ul><li>山札は I・J・L・O・S・T・Z・エース・ジョーカーの<b>各1枚（計9枚）</b>。ブロックを置いたら、引いたカードは山札に戻してシャッフル</li><li>ストック1で裏向きのカードから1枚選んでめくる</li><li>めくったら自動で配置画面になり、<b>3秒以内</b>に位置と向きを決める（盤面のタップ＝回転・横スワイプ＝移動・上スワイプ＝設置でもOK）</li><li>ブロックは通常のテトリスと同じく上から落として積み上げる（ブロックをすり抜けて下の隙間には入れない）</li><li>エース・★オールマイティは、盤面の左の一覧からブロックを選んで、そのまま置くまでを3秒で</li><li>盤面の左には山札の残りカードが出ている（✂＝除外中）</li><li>エース・★オールマイティ＝好きなブロック、ジョーカー＝ハズレ</li><li>ストック1で山札から不要なカードを除外できる。除外したカードも、ブロックを1回置いたら山札に戻る</li><li>ジョーカーを引いたときも、除外したカードを含めて全部山札に戻る</li><li><b>上に限界はなし</b>。時間切れで置けない位置だったら、その列の一番上に積み上がる（20段を超えると盤面が自動で縮んで全体が見える）</li></ul>
     <h3>④ 勝利条件</h3><p><b>一番下の段（金色の枠）</b>を消したら GAME CLEAR！</p>
     <h3>スコアとレベル（テトリス共通）</h3><ul>
