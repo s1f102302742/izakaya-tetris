@@ -714,7 +714,12 @@ async function p1Over(){
   buzz([120,60,120]); showBanner('GAME OVER'); shake();
   await wait(900); eng = null; render(); p1OverPrompt();
 }
+function startRandom(){
+  S.board = randomBoard(); S.phase = 'p1over'; S.randomStart = true; S.lastP1 = null;
+  ui.title = false; save(); render(); showBanner('🎲 ランダム盤面');
+}
 async function p1OverPrompt(){
+  if (S.randomStart) return;   // ランダム盤面は下のボタンで選ぶ
   const r = await modal({
     title:'GAME OVER！', cls:'good',
     html:`${S.lastP1 ? `<div class="scorebox"><small>SCORE</small><b>${S.lastP1.score.toLocaleString()}</b><span>${S.lastP1.best ? '🏆 ベスト更新！' : `ベスト ${BEST.p1.toLocaleString()}`}・${S.lastP1.lines}ライン</span></div>` : ''}
@@ -742,12 +747,17 @@ async function editorDone(){
   else startP2();
 }
 function randomBoard(){
-  const b = emptyBoard();
-  for (let x = 0; x < W; x++){
-    const h = 9 + Math.floor(Math.random()*11);
-    for (let y = H-h; y < H; y++) if (Math.random() < 0.82) b[y][x] = 1 + Math.floor(Math.random()*7);
+  let b = emptyBoard(), fails = 0;
+  const rnd = n => Math.floor(Math.random() * n);
+  for (let guard = 0; fails < 6 && guard < 400; guard++){
+    const t = TYPES[rnd(7)], r = rnd(4);
+    const xs = []; for (let x = -2; x < W; x++) if (inBounds({t, r, x, y:0}, H)) xs.push(x);
+    let p = {t, r, x: xs[rnd(xs.length)], y: 0};
+    if (collide(b, p)){ fails++; continue; }   // 一番上まで詰まっていて入らない
+    while (!collide(b, {...p, y: p.y + 1})) p.y++;
+    absCells(p).forEach(([x,y]) => b[y][x] = TID[t]);
+    const full = fullRows(b); if (full.length) b = removeRows(b, full);
   }
-  for (let y = 0; y < H; y++) if (b[y].every(v => v)) b[y][Math.floor(Math.random()*W)] = 0;
   return b;
 }
 
@@ -1146,6 +1156,7 @@ async function openSettings(){
 function openHowto(){
   return alertM('❓ 遊び方', `<div class="howto">
     <h3>① 盤面づくり（フェーズ1）</h3><p>操作はスワイプ：画面タップで回転、横スワイプで移動、下スワイプで速く落とす、上スワイプで一番下までドロップ（設定でボタン表示も可）。普通にテトリス。ただし時間が経つほど落下がどんどん速くなる（設定で調整可）。ゲームオーバーになった瞬間の盤面がそのまま本番のスタート盤面に。エディタで微調整もOK。</p>
+    <p>すぐ遊びたいときは、タイトルの「🎲 ランダム盤面ですぐ始める」で、ゲームオーバー風の盤面を自動で作ってスタートできます。</p>
     <h3>② 飲み食いしてストックを稼ぐ</h3><ul><li>料理を完食 / ドリンクを飲み切る → ストック+1</li><li>串・寿司・おでんは2個で+1（端数は持ち越し）</li><li>同じメニューのおかわりもOK。注文履歴の「＋」で一発登録、押し間違いは「−」で戻せる</li></ul>
     <h3>③ カードを引いてブロックを置く</h3><ul><li>山札は I・J・L・O・S・T・Z・エース・ジョーカーの<b>各1枚（計9枚）</b>。ブロックを置いたら、引いたカードは山札に戻してシャッフル</li><li>ストック1で裏向きのカードから1枚選んでめくる</li><li>めくったら自動で配置画面になり、<b>3秒以内</b>に位置と向きを決める（盤面タップ・ドラッグで移動もできる）</li><li>エース・★オールマイティは、盤面の左の一覧からブロックを選んで、そのまま置くまでを3秒で</li><li>盤面の左には山札の残りカードが出ている（✂＝除外中）</li><li>エース・★オールマイティ＝好きなブロック、ジョーカー＝ハズレ</li><li>ストック1で山札から不要なカードを除外できる。除外したカードも、ブロックを1回置いたら山札に戻る</li><li>ジョーカーを引いたときも、除外したカードを含めて全部山札に戻る</li><li><b>上に限界はなし</b>。時間切れで置けない位置だったら、その列の一番上に積み上がる（20段を超えると盤面が自動で縮んで全体が見える）</li></ul>
     <h3>④ 勝利条件</h3><p><b>一番下の段（金色の枠）</b>を消したら GAME CLEAR！</p>
@@ -1318,7 +1329,8 @@ function renderHud(){
   } else if (S.phase === 'edit'){
     html = `<div class="hud"><div class="ptitle">✏ 盤面エディタ<small>タップ/なぞって塗る・同じ色をタップで消去</small></div></div>`;
   } else if (S.phase === 'p1over'){
-    html = `<div class="hud"><div class="ptitle">GAME OVER<small>この盤面でスタート</small></div></div>`;
+    html = S.randomStart ? `<div class="hud"><div class="ptitle">🎲 ランダム盤面<small>気に入らなければ何度でも引き直しOK</small></div></div>`
+      : `<div class="hud"><div class="ptitle">GAME OVER<small>この盤面でスタート</small></div></div>`;
   } else {
     const f = S.menu.filter(m => m.type === 'food').length, d = S.menu.filter(m => m.type === 'drink').length;
     const stackH = S.board.length - topRow(S.board);
@@ -1353,7 +1365,10 @@ function renderControls(){
     case 'tt':
       h = (ttReached ? `<button class="btn gold" data-act="ttFinish">🎁 報酬獲得<small>ここで終了してカードをもらう（続ければハイスコア狙い）</small></button>` : '') + pad;
       break;
-    case 'p1over': h = `<button class="btn primary" data-act="p1overPrompt">次へ ▶</button>`; break;
+    case 'p1over':
+      h = S.randomStart ? `<div class="row r3"><button class="btn" data-act="reroll">🎲<small>引き直す</small></button><button class="btn" data-act="randEdit">✏<small>微調整</small></button><button class="btn primary" data-act="randGo">▶ 開始<small>この盤面で</small></button></div>`
+        : `<button class="btn primary" data-act="p1overPrompt">次へ ▶</button>`;
+      break;
     case 'edit':
       h = `<div class="palette">${[8,1,2,3,4,5,6,7,0].map(v => `<button class="sw ${S.editColor===v?'on':''}" data-act="pal" data-v="${v}" style="background:${v ? COLORS[v] : '#0b0c16'}">${v ? '' : '消'}</button>`).join('')}</div>
         <div class="row r3"><button class="btn" data-act="edClear">🧹<small>全消去</small></button><button class="btn" data-act="edRand">🎲<small>ランダム</small></button><button class="btn primary" data-act="edDone">✔ 完了</button></div>`;
@@ -1405,11 +1420,12 @@ function renderControls(){
 
 function renderTitle(){
   const has = S.phase !== 'title';
-  const lbl = {p1:'フェーズ1（盤面づくり）', p1over:'盤面確定前', edit:'盤面エディタ', p2:'大食いテトリス本番', tt:'テトリスタイム', clear:'クリア済み'}[S.phase] || '';
+  const lbl = {p1:'フェーズ1（盤面づくり）', p1over: S.randomStart ? 'ランダム盤面の確認中' : '盤面確定前', edit:'盤面エディタ', p2:'大食いテトリス本番', tt:'テトリスタイム', clear:'クリア済み'}[S.phase] || '';
   $('#title').innerHTML = `<div class="logo">🏮</div><h1>居酒屋テトリス<span>大食い連動型パズル</span></h1>
     <div class="menu">
       ${has ? `<button class="btn primary" data-act="resume">▶ 続きから<small>${lbl}${S.phase==='p2'?`・ストック${S.stock}`:''}</small></button>` : ''}
       <button class="btn ${has ? '' : 'primary'}" data-act="newP1">🎮 テトリスで盤面を作る<small>ゲームオーバー時の盤面でスタート</small></button>
+      <button class="btn" data-act="newRandom">🎲 ランダム盤面ですぐ始める<small>盤面づくりのテトリスをスキップ</small></button>
       <button class="btn" data-act="newEdit">✏ エディタで盤面を作る</button>
       <div class="row r2"><button class="btn" data-act="howto">❓ 遊び方</button><button class="btn" data-act="settings">⚙ 設定</button></div>
     </div>`;
@@ -1442,6 +1458,10 @@ function render(){
 const ACTIONS = {
   resume(){ ui.title = false; render(); },
   async newP1(){ if (S.phase !== 'title' && !await confirmM('新しく始める', '<div class="bigmsg">今の進行状況は消えます。<br>よろしいですか？</div>', '始める', 'primary')) return; eng = null; S = newState(S.settings); startP1(); },
+  async newRandom(){ if (S.phase !== 'title' && !await confirmM('新しく始める', '<div class="bigmsg">今の進行状況は消えます。<br>よろしいですか？</div>', '始める', 'primary')) return; eng = null; S = newState(S.settings); startRandom(); },
+  reroll(){ S.board = randomBoard(); save(); shake(); buzz(15); },
+  randEdit(){ S.randomStart = false; openEditor('new'); },
+  randGo(){ S.randomStart = false; startP2(); },
   async newEdit(){ if (S.phase !== 'title' && !await confirmM('新しく始める', '<div class="bigmsg">今の進行状況は消えます。<br>よろしいですか？</div>', '始める', 'primary')) return; eng = null; S = newState(S.settings); openEditor('new'); },
   async newGame(){ if (!await confirmM('新しいゲーム', '<div class="bigmsg">タイトルに戻って<br>最初から始めますか？</div>', 'はい')) return; eng = null; timer = null; S = newState(S.settings); save(); ui.title = true; render(); },
   howto: openHowto, settings: openSettings,
