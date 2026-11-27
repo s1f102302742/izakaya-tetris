@@ -18,7 +18,7 @@ input,select{font-family:inherit;font-size:17px;-webkit-user-select:text;user-se
 
 #app{position:fixed;inset:0;display:flex;flex-direction:column;gap:6px;padding:calc(env(safe-area-inset-top) + 6px) 8px calc(env(safe-area-inset-bottom) + 8px)}
 #hud{flex:none}
-#boardWrap{touch-action:none;flex:1 1 0;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#boardWrap{gap:6px;touch-action:none;flex:1 1 0;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #board{display:block;border-radius:6px;box-shadow:0 0 0 2px #2c2e48,0 0 28px rgba(255,106,61,.18);touch-action:none}
 #boardWrap.shake{animation:shake .3s}
 @keyframes shake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
@@ -91,6 +91,20 @@ input,select{font-family:inherit;font-size:17px;-webkit-user-select:text;user-se
 .gguide span{font-size:11px;font-weight:800;color:#dfe0f0}
 .gguide small{font-size:11px;font-weight:900;color:var(--gold)}
 .padlbl{display:grid;grid-template-columns:3fr 10px 2fr;gap:6px;font-size:10px;font-weight:900;color:var(--sub);letter-spacing:.15em;text-align:center;margin-bottom:-2px}
+/* 盤面横の山札一覧（エース・オールマイティ時はブロック選択パネルになる） */
+#side{flex:none;width:58px;display:flex;flex-direction:column;gap:3px}
+#side .shead{font-size:10px;font-weight:900;color:var(--sub);text-align:center;line-height:1.1;flex:none}
+#side .shead b{display:block;font-size:16px;color:#fff}
+#side .sk{flex:1;min-height:0;max-height:46px;display:flex;align-items:center;justify-content:space-between;gap:2px;padding:0 5px;background:#151624;border:1px solid var(--line);border-radius:8px;position:relative}
+#side .sk svg{display:block}
+#side .sk b{font-size:13px;font-variant-numeric:tabular-nums}
+#side .sk.gone{opacity:.28}
+#side .sk.out{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+#side .sk i{position:absolute;top:-6px;right:-4px;font-style:normal;font-size:12px;background:#3a1420;border-radius:6px;padding:0 2px}
+#side.picking .shead{color:var(--gold);font-size:12px;animation:blink 1s infinite}
+#side .pk{flex:1;min-height:0;border-radius:10px;border:2px solid #a08bff;background:#241d45;display:flex;align-items:center;justify-content:center;padding:0;touch-action:none}
+#side .pk.on{background:linear-gradient(180deg,#ffd666,#e0a521);border-color:#fff}
+#side .pk:active{transform:scale(.94)}
 .tbrow{display:flex;align-items:center;gap:8px}
 .tbrow .tbarw{flex:1}
 .btn.mini{min-height:48px;flex-direction:row;gap:4px;font-size:14px;padding:0 14px;flex:none}
@@ -271,6 +285,7 @@ input,select{font-family:inherit;font-size:17px;-webkit-user-select:text;user-se
 <div id="app" hidden>
   <div id="hud"></div>
   <div id="boardWrap">
+    <div id="side" hidden></div>
     <canvas id="board"></canvas>
     <div id="pieceTag" hidden></div>
     <div id="cd" hidden></div>
@@ -611,11 +626,8 @@ async function flipReveal(pick, k){
   await wait(380);
   big.classList.add('flipped'); buzz(k === 'X' ? [250] : 25);
   if (k === 'X') shake();
-  await wait(560);
-  const msg = document.createElement('div'); msg.className = 'sp-msg';
-  msg.textContent = k === 'X' ? 'タップで閉じる' : (k === 'A' || k === 'W') ? 'タップしてブロックを選ぶ' : 'タップで配置へ（すぐにタイマー開始）';
-  pick.ov.appendChild(msg);
-  await tapOrWait(k === 'X' || k === 'A' || k === 'W' ? 1600 : 1100, pick.ov);
+  // めくったら少しだけ見せて、タップを待たずに自動で配置画面へ（すぐ3秒タイマー開始）
+  await wait(k === 'X' ? 1200 : 950);
   pick.ov.remove(); modalDepth--;
 }
 // ボーナスカード獲得演出：表向きで登場 → 手札へ飛んでいく
@@ -853,7 +865,6 @@ async function drawCard(){
   pushUndo('カードを引く');
   S.stock--; S.stats.draws++;
   const k = randomKind(); S.deck[k]--; S.outCard = k;
-  if (k === 'A' || k === 'W') S.pendingAce = k === 'A' ? 'ace' : 'wild';
   save(); render();
   await flipReveal(pick, k);
   if (k === 'X'){
@@ -861,7 +872,8 @@ async function drawCard(){
     await alertM('🃏 ジョーカー！', `<div class="bigmsg">ハズレ！<br>このストックは消滅…</div><p style="text-align:center;color:var(--sub)">${back ? '除外したカードも含めて' : ''}山札を9枚に戻してシャッフルしました</p>`, 'ng');
     render(); return;
   }
-  if (k === 'A' || k === 'W') return acePick();
+  // エース・オールマイティは「ブロック選択＋配置」を同じ画面・同じ3秒で行う
+  if (k === 'A' || k === 'W') return startPlacement(null, k === 'A' ? 'ace' : 'wild');
   startPlacement(k, 'card');
 }
 async function acePick(){
@@ -945,6 +957,9 @@ function findSpawn(t){
 }
 function startPlacement(t, src){
   fitBoard();
+  if (!t){   // エース・オールマイティ：まだブロック未選択
+    S.pending = {t:null, r:0, x:3, y:0, src, pick:true}; save(); startTimer(); render(); buzz(20); return;
+  }
   let p = findSpawn(t);
   if (!p){ for (let i = 0; i < HEADROOM; i++) S.board.unshift(Array(W).fill(0)); p = findSpawn(t); }
   S.pending = {...p, src}; save(); startTimer(); render(); buzz(20);
@@ -963,15 +978,35 @@ function tickTimer(now){
 const ruleClassic = () => S.settings.rule === 'classic';
 const ruleGravity = () => S.settings.rule !== 'float';
 function landing(p){ let q = {...p}; while (!collide(S.board, {...q, y:q.y+1})) q.y++; return q; }
+// 盤面からはみ出さないよう位置を補正
+function clampIn(n){
+  const c = absCells(n), xs = c.map(a => a[0]), ys = c.map(a => a[1]);
+  if (Math.min(...xs) < 0) n.x -= Math.min(...xs);
+  if (Math.max(...xs) >= W) n.x -= Math.max(...xs) - W + 1;
+  if (Math.min(...ys) < 0) n.y -= Math.min(...ys);
+  if (Math.max(...ys) >= S.board.length) n.y -= Math.max(...ys) - S.board.length + 1;
+  return n;
+}
+// エース・オールマイティ：一覧からブロックを選ぶ（3秒の間なら何度でも変更OK）
+function choosePiece(t){
+  const p = S.pending; if (!p || !p.pick || modalDepth) return;
+  let n;
+  if (!p.t) n = {...p, ...findSpawn(t)};
+  else {
+    n = clampIn({...p, t, r:0});
+    if (ruleClassic() && collide(S.board, n)) n = {...p, ...findSpawn(t)};
+  }
+  S.pending = n; buzz(10); renderSide();
+}
 function movePending(dx, dy){
-  const p = S.pending; if (!p) return;
+  const p = S.pending; if (!p || !p.t) return;
   const n = {...p, x:p.x+dx, y:p.y+dy};
   if (!inBounds(n)) return;
   if (ruleClassic() && (dy < 0 || collide(S.board, n))) return;
   S.pending = n;
 }
 function rotatePending(d){
-  const p = S.pending; if (!p) return;
+  const p = S.pending; if (!p || !p.t) return;
   const r = (p.r + d + 4) % 4;
   const kicks = [[0,0],[-1,0],[1,0],[0,-1],[0,1],[-2,0],[2,0],[-1,-1],[1,-1]];
   const cands = kicks.map(([kx,ky]) => ({...p, r, x:p.x+kx, y:p.y+ky})).filter(inBounds);
@@ -980,7 +1015,7 @@ function rotatePending(d){
   if (!ruleClassic() && cands.length) S.pending = cands[0];
 }
 function moveToCell(col, row){
-  const p = S.pending; if (!p) return;
+  const p = S.pending; if (!p || !p.t) return;
   const c = cellsOf(p.t, p.r);
   const cx = c.reduce((a,b) => a+b[0], 0)/4, cy = c.reduce((a,b) => a+b[1], 0)/4;
   const base = {...p, x: Math.round(col - cx), y: Math.round(row - cy)};
@@ -997,7 +1032,14 @@ function moveToCell(col, row){
   if (fallback) S.pending = fallback;
 }
 function placeConfirm(auto){
-  const p = S.pending; if (!p) return;
+  let p = S.pending; if (!p) return;
+  if (!p.t){
+    if (!auto){ toast('先に左の一覧からブロックを選んでください', 'ng'); buzz(80); return; }
+    // 時間切れまで選ばなかった → ランダムなブロックを一番上に置く
+    const t = TYPES[Math.floor(Math.random() * TYPES.length)];
+    p = S.pending = {...p, ...findSpawn(t)};
+    toast(`⏰ 時間切れ → ${t} を自動で選んで配置`, 'ng');
+  }
   let q, stacked = false;
   if (collide(S.board, p)){
     if (!auto){ toast('そこには置けません（ブロックと重なっています）', 'ng'); buzz(80); return; }
@@ -1105,7 +1147,7 @@ function openHowto(){
   return alertM('❓ 遊び方', `<div class="howto">
     <h3>① 盤面づくり（フェーズ1）</h3><p>操作はスワイプ：画面タップで回転、横スワイプで移動、下スワイプで速く落とす、上スワイプで一番下までドロップ（設定でボタン表示も可）。普通にテトリス。ただし時間が経つほど落下がどんどん速くなる（設定で調整可）。ゲームオーバーになった瞬間の盤面がそのまま本番のスタート盤面に。エディタで微調整もOK。</p>
     <h3>② 飲み食いしてストックを稼ぐ</h3><ul><li>料理を完食 / ドリンクを飲み切る → ストック+1</li><li>串・寿司・おでんは2個で+1（端数は持ち越し）</li><li>同じメニューのおかわりもOK。注文履歴の「＋」で一発登録、押し間違いは「−」で戻せる</li></ul>
-    <h3>③ カードを引いてブロックを置く</h3><ul><li>山札は I・J・L・O・S・T・Z・エース・ジョーカーの<b>各1枚（計9枚）</b>。ブロックを置いたら、引いたカードは山札に戻してシャッフル</li><li>ストック1で裏向きのカードから1枚選んでめくる</li><li>引いた瞬間から<b>3秒以内</b>に位置と向きを決める（盤面タップ・ドラッグで移動もできる）</li><li>エース・★オールマイティ＝好きなブロック、ジョーカー＝ハズレ</li><li>ストック1で山札から不要なカードを除外できる。除外したカードも、ブロックを1回置いたら山札に戻る</li><li>ジョーカーを引いたときも、除外したカードを含めて全部山札に戻る</li><li><b>上に限界はなし</b>。時間切れで置けない位置だったら、その列の一番上に積み上がる（20段を超えると盤面が自動で縮んで全体が見える）</li></ul>
+    <h3>③ カードを引いてブロックを置く</h3><ul><li>山札は I・J・L・O・S・T・Z・エース・ジョーカーの<b>各1枚（計9枚）</b>。ブロックを置いたら、引いたカードは山札に戻してシャッフル</li><li>ストック1で裏向きのカードから1枚選んでめくる</li><li>めくったら自動で配置画面になり、<b>3秒以内</b>に位置と向きを決める（盤面タップ・ドラッグで移動もできる）</li><li>エース・★オールマイティは、盤面の左の一覧からブロックを選んで、そのまま置くまでを3秒で</li><li>盤面の左には山札の残りカードが出ている（✂＝除外中）</li><li>エース・★オールマイティ＝好きなブロック、ジョーカー＝ハズレ</li><li>ストック1で山札から不要なカードを除外できる。除外したカードも、ブロックを1回置いたら山札に戻る</li><li>ジョーカーを引いたときも、除外したカードを含めて全部山札に戻る</li><li><b>上に限界はなし</b>。時間切れで置けない位置だったら、その列の一番上に積み上がる（20段を超えると盤面が自動で縮んで全体が見える）</li></ul>
     <h3>④ 勝利条件</h3><p><b>一番下の段（金色の枠）</b>を消したら GAME CLEAR！</p>
     <h3>⚡ テトリスタイム</h3><p>ストックを払って通常テトリスに挑戦（だんだん速くなる）。目標点を超えると「🎁 報酬獲得」ボタンが出て、押せば終了。続けてハイスコアを狙ってもOK。報酬は「★オールマイティ（山札に追加され、ゲーム中ずっと入る）」か「ブロック削除カード（手札）」。</p>
     <h3>↩ 取り消し</h3><p>酔って押し間違えたら「戻す」で直前の操作を取り消せます。進行は自動保存されます。</p></div>`);
@@ -1135,13 +1177,15 @@ const cv = $('#board'), ctx = cv.getContext('2d');
 let cellPx = 20, dpr = 1;
 function fit(){
   const wrap = $('#boardWrap');
-  const w = wrap.clientWidth, h = wrap.clientHeight;
+  const side = $('#side');
+  const w = wrap.clientWidth - (side.hidden ? 0 : side.offsetWidth + 6), h = wrap.clientHeight;
   if (!w || !h) return;
   const rows = viewRows(); fit.rows = rows;
   cellPx = Math.max(6, Math.floor(Math.min(w / W, h / rows)));
   dpr = window.devicePixelRatio || 1;
   cv.width = cellPx * W * dpr; cv.height = cellPx * rows * dpr;
   cv.style.width = cellPx * W + 'px'; cv.style.height = cellPx * rows + 'px';
+  side.style.height = cellPx * rows + 'px';
 }
 new ResizeObserver(fit).observe($('#boardWrap'));
 
@@ -1203,7 +1247,7 @@ function draw(now){
     ctx.strokeRect(1.5, (rows-1)*s+1.5, W*s-3, s-3);
   }
 
-  if (S.pending && S.phase === 'p2'){
+  if (S.pending && S.pending.t && S.phase === 'p2'){
     const p = S.pending, col = COLORS[TID[p.t]], bad = collide(S.board, p);
     if (!bad && ruleGravity()){
       const q = landing(p);
@@ -1251,8 +1295,9 @@ function updateLive(){
   const tag = $('#pieceTag');
   if (S.pending && S.phase === 'p2'){
     tag.hidden = false;
-    const key = S.pending.t + S.pending.src;
-    if (tag.dataset.k !== key){ tag.dataset.k = key; tag.innerHTML = `${pieceSVG(S.pending.t, 9)} ${S.pending.src === 'ace' ? 'エース' : S.pending.src === 'wild' ? '★W' : ''} ${S.pending.t}`; }
+    const pt = S.pending.t, key = pt + S.pending.src;
+    const srcLbl = S.pending.src === 'ace' ? '🂡 エース' : S.pending.src === 'wild' ? '★ オールマイティ' : '';
+    if (tag.dataset.k !== key){ tag.dataset.k = key; tag.innerHTML = pt ? `${pieceSVG(pt, 9)} ${srcLbl} ${pt}` : `${srcLbl}：◀ 左から選んで！`; }
   } else tag.hidden = true;
 }
 
@@ -1370,10 +1415,27 @@ function renderTitle(){
     </div>`;
 }
 
+function renderSide(){
+  const el = $('#side');
+  const show = !ui.title && (S.phase === 'p2' || S.phase === 'clear') && !!S.deck;
+  el.hidden = !show; if (!show) return;
+  const p = S.pending;
+  if (p && p.pick){
+    el.className = 'picking';
+    el.innerHTML = `<div class="shead">選んで!</div>` + TYPES.map(t =>
+      `<button class="pk ${p.t === t ? 'on' : ''}" data-pick="${t}" aria-label="${t}ブロック">${pieceSVG(t, 10)}</button>`).join('');
+  } else {
+    el.className = '';
+    el.innerHTML = `<div class="shead">山札<b>${deckTotal()}</b></div>` + KINDS.filter(k => k !== 'W' || S.bonusW).map(k => {
+      const n = S.deck[k]||0, ex = S.excluded[k]||0;
+      return `<div class="sk ${n ? '' : 'gone'} ${S.outCard === k ? 'out' : ''}" title="${KIND_LABEL[k]}">${kindIcon(k, PIECES[k] ? 6 : 9)}<b>${n}</b>${ex ? '<i>✂</i>' : ''}</div>`;
+    }).join('');
+  }
+}
 function render(){
   $('#title').hidden = !ui.title; $('#app').hidden = ui.title;
   if (ui.title) renderTitle();
-  else { renderHud(); renderControls(); fit(); }
+  else { renderHud(); renderControls(); renderSide(); fit(); }
 }
 
 /* ========== 入力 ========== */
@@ -1441,6 +1503,8 @@ function gameInput(a, first = true){
 function gameInputEnd(a){ if (eng && a === 'down') eng.softing = false; }
 
 document.addEventListener('pointerdown', e => {
+  const pk = e.target.closest('[data-pick]');
+  if (pk){ e.preventDefault(); choosePiece(pk.dataset.pick); return; }
   const hb = e.target.closest('[data-hold]'), tb = e.target.closest('[data-tap]');
   if (!hb && !tb) return;
   const b = hb || tb; if (b.disabled) return;
@@ -1583,7 +1647,7 @@ function loop(now){
   render();
   if (S.pending) startTimer();
   if (S.phase === 'p1over') p1OverPrompt();
-  if (S.pendingAce) acePick();
+  if (S.pendingAce){ const src = S.pendingAce; S.pendingAce = null; startPlacement(null, src); }
   if (!ui.title) toast('前回の続きから再開しました');
   requestAnimationFrame(loop);
 })();
