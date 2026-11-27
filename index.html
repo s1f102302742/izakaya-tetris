@@ -65,6 +65,10 @@ b,.num{font-weight:700}
 .hstat small,.stock small,.ptitle small{font-size:10px;color:#b9c4dd;font-weight:700;letter-spacing:.05em}
 .hstat b{font-family:var(--f-num);font-weight:400;font-size:17px;font-variant-numeric:tabular-nums;color:#fff}
 .hstat b small{font-size:10px;margin-left:1px;font-family:var(--f-body)}
+.hstat .ln{font-size:9px!important;margin-top:1px}
+.hstat{position:relative}
+.b2b{position:absolute;top:-9px;right:-12px;font-style:normal;padding:1px 4px;border-radius:3px;background:var(--shu);color:#fff;font-size:9px;letter-spacing:0;line-height:1.2;box-shadow:0 1px 2px rgba(0,0,0,.5)}
+#banner{line-height:1.15}
 .hstat.score{min-width:0;padding:0 2px;margin-right:4px}
 .hstat.score b{font-size:19px;color:var(--gold)}
 .tthud{flex-wrap:wrap;row-gap:3px}
@@ -557,7 +561,7 @@ function toast(msg, cls = ''){
   clearTimeout(toast._t); toast._t = setTimeout(() => t.className = cls, 1900);
 }
 function showBanner(txt){
-  const b = $('#banner'); b.innerHTML = iconize(esc(txt)); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  const b = $('#banner'); b.innerHTML = iconize(esc(txt)).replace(/\n/g, '<br>'); b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
 }
 function shake(){ const w = $('#boardWrap'); w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake'); }
 function confetti(n = 80){
@@ -611,20 +615,28 @@ class Classic {
     if (saved) Object.assign(this, clone(saved));
     else { this.board = emptyBoard(); this.score = 0; this.lines = 0; this.level = 1; this.bag = []; this.queue = []; this.cur = null; }
     if (!this.elapsed) this.elapsed = 0;
+    if (this.b2b === undefined) this.b2b = false;
+    this.lastRot = false;
     this.over = false; this.paused = false; this.acc = 0; this.lockT = 0; this.lockMoves = 0; this.softing = false;
     if (!this.cur) this.spawn();
   }
-  serialize(){ return clone({board:this.board,score:this.score,lines:this.lines,level:this.level,bag:this.bag,queue:this.queue,cur:this.cur,elapsed:this.elapsed}); }
-  // 落下間隔(ms)。フェーズ1は経過時間でどんどん速くなる
-  interval(){
-    let iv = Math.max(70, 800 - (this.level-1)*70);
-    if (this.mode === 'p1' || this.mode === 'tt'){
-      const half = {off:0, normal:60000, fast:30000, hell:15000}[S.settings.p1Speed];
-      if (half) iv = Math.min(iv, 800 * Math.pow(0.5, this.elapsed / half));
-    }
-    return Math.max(40, iv);
+  serialize(){ return clone({board:this.board,score:this.score,lines:this.lines,level:this.level,bag:this.bag,queue:this.queue,cur:this.cur,elapsed:this.elapsed,b2b:this.b2b}); }
+  // ガイドラインの重力：1マス落下の所要時間(秒) = (0.8 - (Level-1)×0.007)^(Level-1)
+  //  Lv1=1.000秒 / Lv5≈0.355秒 / Lv10≈0.064秒 / Lv15≈0.007秒 / Lv20以上=20G（出た瞬間に着地）
+  gravityMs(){
+    const L = this.level;
+    if (L >= 20) return 0;
+    return 1000 * Math.pow(0.8 - (L - 1) * 0.007, L - 1);
   }
-  speedMul(){ return 800 / this.interval(); }
+  // 落下間隔(ms)。盤面づくりは設定の「時間加速」も重ねる（速いほうを使う）
+  interval(){
+    let iv = this.gravityMs();
+    if (this.mode === 'p1'){
+      const half = {off:0, normal:60000, fast:30000, hell:15000}[S.settings.p1Speed];
+      if (half) iv = Math.min(iv, 1000 * Math.pow(0.5, this.elapsed / half));
+    }
+    return iv;
+  }
   fillQueue(){ while (this.queue.length < 3){ if (!this.bag.length) this.bag = shuffle(TYPES.slice()); this.queue.push(this.bag.pop()); } }
   spawn(){
     this.fillQueue(); const t = this.queue.shift(); this.fillQueue();
@@ -636,32 +648,58 @@ class Classic {
   active(){ return !this.over && !this.paused && this.cur; }
   grounded(){ return collide(this.board, {...this.cur, y:this.cur.y+1}, true); }
   resetLock(){ if (this.lockMoves < 15){ this.lockT = 0; this.lockMoves++; } }
-  move(dx){ if (!this.active()) return; const n = {...this.cur, x:this.cur.x+dx}; if (!collide(this.board, n, true)){ this.cur = n; this.resetLock(); } }
+  move(dx){ if (!this.active()) return; const n = {...this.cur, x:this.cur.x+dx}; if (!collide(this.board, n, true)){ this.cur = n; this.lastRot = false; this.resetLock(); } }
   rotate(d){
     if (!this.active()) return;
     const r = (this.cur.r + d + 4) % 4;
     const kicks = this.cur.t === 'I' ? [[0,0],[-1,0],[1,0],[-2,0],[2,0],[0,-1],[0,1]] : [[0,0],[-1,0],[1,0],[0,-1],[-1,-1],[1,-1],[0,1]];
     for (const [kx,ky] of kicks){
       const n = {...this.cur, r, x:this.cur.x+kx, y:this.cur.y+ky};
-      if (!collide(this.board, n, true)){ this.cur = n; this.resetLock(); return; }
+      if (!collide(this.board, n, true)){ this.cur = n; this.lastRot = true; this.resetLock(); return; }
     }
   }
-  soft(){ if (!this.active()) return; if (!this.grounded()){ this.cur.y++; this.score += 1; this.acc = 0; } }
-  hard(){ if (!this.active()) return; let d = 0; while (!this.grounded()){ this.cur.y++; d++; } this.score += 2*d; this.lock(); }
+  soft(){ if (!this.active()) return; if (!this.grounded()){ this.cur.y++; this.score += 1; this.acc = 0; this.lastRot = false; } }
+  hard(){ if (!this.active()) return; let d = 0; while (!this.grounded()){ this.cur.y++; d++; } if (d) this.lastRot = false; this.score += 2*d; this.lock(); }
   ghostY(){ let y = this.cur.y; while (!collide(this.board, {...this.cur, y:y+1}, true)) y++; return y; }
+  // Tスピン判定（3コーナールール）：最後の操作が回転のTミノで、中心の斜め4マスのうち3つ以上が埋まっている。
+  // 向いている側の2マスが両方埋まっていれば通常のTスピン、そうでなければミニ
+  tspin(){
+    const p = this.cur;
+    if (p.t !== 'T' || !this.lastRot) return null;
+    const cx = p.x + 1, cy = p.y + 1;
+    const occ = (x, y) => x < 0 || x >= W || y >= H || (y >= 0 && !!this.board[y][x]);
+    const tl = occ(cx-1, cy-1), tr = occ(cx+1, cy-1), bl = occ(cx-1, cy+1), br = occ(cx+1, cy+1);
+    if ([tl, tr, bl, br].filter(Boolean).length < 3) return null;
+    const front = [[tl, tr], [tr, br], [bl, br], [tl, bl]][p.r];   // 上・右・下・左向き
+    return front[0] && front[1] ? 'full' : 'mini';
+  }
   lock(){
+    const spin = this.tspin();
     const cs = absCells(this.cur), v = TID[this.cur.t];
     cs.forEach(([x,y]) => { if (y >= 0) this.board[y][x] = v; });
     if (cs.some(([,y]) => y < 0)){ this.cur = null; this.gameOver(); return; }
-    const full = fullRows(this.board);
-    if (full.length){
-      this.board = removeRows(this.board, full);
-      this.lines += full.length;
-      this.score += [0,100,300,500,800][full.length] * this.level;
-      this.level = 1 + Math.floor(this.lines / 10);
+    const full = fullRows(this.board), n = full.length, lv = this.level;
+    // ベース得点（ガイドライン）
+    let base = 0, name = '';
+    if (spin === 'full'){ base = [400, 800, 1200, 1600][n]; name = ['T-SPIN', 'T-SPIN SINGLE', 'T-SPIN DOUBLE', 'T-SPIN TRIPLE'][n]; }
+    else if (spin === 'mini'){ const k = Math.min(n, 2); base = [100, 200, 400][k]; name = ['MINI T-SPIN', 'MINI T-SPIN SINGLE', 'MINI T-SPIN DOUBLE'][k]; }
+    else if (n){ base = [0, 100, 300, 500, 800][n]; name = ['', 'SINGLE', 'DOUBLE', 'TRIPLE', 'TETRIS'][n]; }
+    // Back-to-Back：Tetris・ライン消しを伴うTスピンを、普通のライン消しを挟まず連続 → 1.5倍
+    let b2b = false;
+    if (n){
+      const difficult = n === 4 || !!spin;
+      if (difficult){ b2b = this.b2b; this.b2b = true; } else this.b2b = false;
     }
-    this.cur = null; this.spawn();
-    if (this.onLock) this.onLock(full.length);
+    let pts = base * lv;
+    if (b2b) pts = Math.floor(pts * 1.5);
+    this.score += pts;
+    if (n){
+      this.board = removeRows(this.board, full);
+      this.lines += n;
+      this.level = 1 + Math.floor(this.lines / 10);   // 10ラインごとにレベルアップ
+    }
+    this.cur = null; this.lastRot = false; this.spawn();
+    if (this.onLock) this.onLock({lines: n, name, pts, b2b, levelUp: this.level > lv, level: this.level});
   }
   gameOver(){ if (this.over) return; this.over = true; if (this.onOver) this.onOver(); }
   tick(dt){
@@ -671,7 +709,7 @@ class Classic {
     if (this.grounded()){ this.lockT += dt; if (this.lockT >= 500) this.lock(); }
     else {
       this.acc += dt;
-      while (this.acc >= iv && this.cur && !this.grounded()){ this.acc -= iv; this.cur.y++; if (this.softing) this.score++; }
+      while (this.acc >= iv && this.cur && !this.grounded()){ this.acc -= iv; this.cur.y++; this.lastRot = false; if (this.softing) this.score++; }
     }
   }
 }
@@ -856,9 +894,10 @@ async function doUndo(){
 
 /* ========== フェーズ遷移 ========== */
 function hookEng(){
-  eng.onLock = n => {
+  eng.onLock = info => {
     S[eng.mode] = eng.serialize(); save(); renderHud();
-    if (n) showBanner(['','SINGLE','DOUBLE','TRIPLE','TETRIS!!'][n]);
+    if (info.name) showBanner(`${info.b2b ? 'B2B ' : ''}${info.name}\n+${info.pts.toLocaleString()}`);
+    if (info.levelUp) setTimeout(() => { if (eng && !eng.over){ showBanner(`LEVEL UP!\nLV ${info.level}`); buzz([40,30,40]); } }, info.name ? 1000 : 0);
   };
   eng.onOver = () => { if (eng.mode === 'p1') p1Over(); else ttEnd(true); };
 }
@@ -867,7 +906,7 @@ function startP1(){
   eng = new Classic('p1'); hookEng(); S.p1 = eng.serialize(); ui.title = false; save(); render();
 }
 async function p1Over(){
-  S.lastP1 = {score: eng.score, lines: eng.lines, best: recordBest('p1', eng.score)};
+  S.lastP1 = {score: eng.score, lines: eng.lines, level: eng.level, best: recordBest('p1', eng.score)};
   S.board = clone(eng.board); S.p1 = null; S.phase = 'p1over'; save();
   buzz([120,60,120]); showBanner('GAME OVER'); shake();
   await wait(900); eng = null; render(); p1OverPrompt();
@@ -880,7 +919,7 @@ async function p1OverPrompt(){
   if (S.randomStart) return;   // ランダム盤面は下のボタンで選ぶ
   const r = await modal({
     title:'GAME OVER！', cls:'good',
-    html:`${S.lastP1 ? `<div class="scorebox"><small>SCORE</small><b>${S.lastP1.score.toLocaleString()}</b><span>${S.lastP1.best ? '🏆 ベスト更新！' : `ベスト ${BEST.p1.toLocaleString()}`}・${S.lastP1.lines}ライン</span></div>` : ''}
+    html:`${S.lastP1 ? `<div class="scorebox"><small>SCORE</small><b>${S.lastP1.score.toLocaleString()}</b><span>${S.lastP1.best ? '🏆 ベスト更新！' : `ベスト ${BEST.p1.toLocaleString()}`}・Lv${S.lastP1.level || 1}・${S.lastP1.lines}ライン</span></div>` : ''}
       <div class="bigmsg">この盤面が<br>大食いテトリスの<br>スタート盤面になります🍺</div>`,
     buttons:[{label:'🔁 やり直す', value:'retry'}, {label:'✏ 微調整', value:'edit'}, {label:'▶ 開始', value:'go', cls:'primary'}]
   });
@@ -1296,7 +1335,7 @@ async function openSettings(){
   const r = await modal({ title:'⚙ 設定', cls:'tall',
     html:`<label class="f">配置タイマー<select id="sTimer">${[0,3,5,10].map(v => opt(v, st.timer, v ? v+'秒' : 'なし')).join('')}</select></label>
       <label class="f">テトリスの操作<select id="sCtrl">${opt('swipe', st.ctrl, 'スワイプ＆タップ')}${opt('both', st.ctrl, 'スワイプ＋ボタンも表示')}</select></label>
-      <label class="f">盤面づくりの加速<select id="sP1Speed">${opt('off', st.p1Speed, 'なし')}${opt('normal', st.p1Speed, '普通（1分で2倍速）')}${opt('fast', st.p1Speed, '速い（30秒で2倍速）')}${opt('hell', st.p1Speed, '地獄（15秒で2倍速）')}</select></label>
+      <label class="f">盤面づくりの時間加速<select id="sP1Speed">${opt('off', st.p1Speed, 'なし')}${opt('normal', st.p1Speed, '普通（1分で2倍速）')}${opt('fast', st.p1Speed, '速い（30秒で2倍速）')}${opt('hell', st.p1Speed, '地獄（15秒で2倍速）')}</select></label>
       <label class="f">テトリスタイム目標点<input id="sTarget" type="number" inputmode="numeric" min="100" step="100" value="${st.ttTarget}"></label>
       <label class="f">テトリスタイム消費ストック<input id="sCost" type="number" inputmode="numeric" min="0" max="10" value="${st.ttCost}"></label>
       <label class="f">削除ボーナスのブロック数<input id="sDel" type="number" inputmode="numeric" min="1" max="20" value="${st.delCount}"></label>
@@ -1313,12 +1352,19 @@ async function openSettings(){
 }
 function openHowto(){
   return alertM('❓ 遊び方', `<div class="howto">
-    <h3>① 盤面づくり（フェーズ1）</h3><p>操作はスワイプ：画面タップで回転、横スワイプで移動、下スワイプで速く落とす、上スワイプで一番下までドロップ（設定でボタン表示も可）。普通にテトリス。ただし時間が経つほど落下がどんどん速くなる（設定で調整可）。ゲームオーバーになった瞬間の盤面がそのまま本番のスタート盤面に。エディタで微調整もOK。</p>
+    <h3>① 盤面づくり（フェーズ1）</h3><p>操作はスワイプ：画面タップで回転、横スワイプで移動、下スワイプで速く落とす、上スワイプで一番下までドロップ（設定でボタン表示も可）。普通にテトリス。10ライン消すごとにレベルが上がって落下が速くなり、さらに時間が経つほど速くなる（時間加速は設定で調整可）。ゲームオーバーになった瞬間の盤面がそのまま本番のスタート盤面に。エディタで微調整もOK。</p>
     <p>すぐ遊びたいときは、タイトルの「🎲 ランダム盤面ですぐ始める」で、ゲームオーバー風の盤面を自動で作ってスタートできます。</p>
     <h3>② 飲み食いしてストックを稼ぐ</h3><ul><li>料理を完食 / ドリンクを飲み切る → ストック+1</li><li>串・寿司・おでんは2個で+1（端数は持ち越し）</li><li>同じメニューのおかわりもOK。注文履歴の「＋」で一発登録、押し間違いは「−」で戻せる</li></ul>
     <h3>③ カードを引いてブロックを置く</h3><ul><li>山札は I・J・L・O・S・T・Z・エース・ジョーカーの<b>各1枚（計9枚）</b>。ブロックを置いたら、引いたカードは山札に戻してシャッフル</li><li>ストック1で裏向きのカードから1枚選んでめくる</li><li>めくったら自動で配置画面になり、<b>3秒以内</b>に位置と向きを決める（盤面のタップ＝回転・横スワイプ＝移動・上スワイプ＝設置でもOK）</li><li>ブロックは通常のテトリスと同じく上から落として積み上げる（ブロックをすり抜けて下の隙間には入れない）</li><li>エース・★オールマイティは、盤面の左の一覧からブロックを選んで、そのまま置くまでを3秒で</li><li>盤面の左には山札の残りカードが出ている（✂＝除外中）</li><li>エース・★オールマイティ＝好きなブロック、ジョーカー＝ハズレ</li><li>ストック1で山札から不要なカードを除外できる。除外したカードも、ブロックを1回置いたら山札に戻る</li><li>ジョーカーを引いたときも、除外したカードを含めて全部山札に戻る</li><li><b>上に限界はなし</b>。時間切れで置けない位置だったら、その列の一番上に積み上がる（20段を超えると盤面が自動で縮んで全体が見える）</li></ul>
     <h3>④ 勝利条件</h3><p><b>一番下の段（金色の枠）</b>を消したら GAME CLEAR！</p>
-    <h3>⚡ テトリスタイム</h3><p>ストックを払って通常テトリスに挑戦（だんだん速くなる）。目標点を超えると「🎁 報酬獲得」ボタンが出て、押せば終了。続けてハイスコアを狙ってもOK。報酬は「★オールマイティ（山札に追加され、ゲーム中ずっと入る）」か「ブロック削除カード（手札）」。</p>
+    <h3>スコアとレベル（テトリス共通）</h3><ul>
+      <li>得点 ＝ 技のベース得点 × 現在のレベル</li>
+      <li>SINGLE 100 / DOUBLE 300 / TRIPLE 500 / TETRIS 800</li>
+      <li>Tスピン（Tブロックを回転させて狭い隙間にはめる）：0ライン 400 / SINGLE 800 / DOUBLE 1200 / TRIPLE 1600（ミニは 100 / 200 / 400）</li>
+      <li>Back-to-Back：TETRISやライン消しのTスピンを、普通のライン消しを挟まず連続で決めると1.5倍</li>
+      <li>ソフトドロップ1マス1点、ハードドロップ1マス2点</li>
+      <li>10ラインごとにレベルアップ。Lv1は1マス1秒、Lv10は約0.06秒、Lv20以上は出た瞬間に着地（20G）</li></ul>
+    <h3>⚡ テトリスタイム</h3><p>ストックを払って通常テトリスに挑戦（10ラインごとにレベルアップして速くなる）。目標点を超えると「🎁 報酬獲得」ボタンが出て、押せば終了。続けてハイスコアを狙ってもOK。報酬は「★オールマイティ（山札に追加され、ゲーム中ずっと入る）」か「ブロック削除カード（手札）」。</p>
     <h3>↩ 取り消し</h3><p>酔って押し間違えたら「戻す」で直前の操作を取り消せます。進行は自動保存されます。</p></div>`);
 }
 async function openMore(){
@@ -1447,11 +1493,9 @@ function updateLive(){
   $('#pauseOv').hidden = !(eng && eng.paused && !eng.over);
   if (eng){
     const sc = $('#hScore'); if (sc && liveCache.score !== eng.score){ sc.textContent = eng.score.toLocaleString(); liveCache.score = eng.score; }
-    const m = eng.speedMul();
-    const sp = $('#hSpeed'); if (sp) sp.textContent = '×' + m.toFixed(1);
-    const step = Math.floor(m);   // ×2, ×3, ×4… に上がるたびに演出
-    if (eng.speedStep !== undefined && step > eng.speedStep && !eng.paused && !eng.over){ showBanner(`SPEED UP! ×${step}`); buzz(40); }
-    eng.speedStep = step;
+    const lvEl = $('#hLevel'); if (lvEl && liveCache.level !== eng.level){ lvEl.textContent = eng.level >= 20 ? '20G' : eng.level; liveCache.level = eng.level; }
+    const lnEl = $('#hLines'); if (lnEl) lnEl.textContent = eng.lines;
+    const b2bEl = $('#hB2B'); if (b2bEl) b2bEl.hidden = !eng.b2b;
     const nx = $('#hNext'); if (nx && liveCache.next !== eng.next + S.phase){ nx.innerHTML = pieceSVG(eng.next, 9); liveCache.next = eng.next + S.phase; }
     if (eng.mode === 'tt'){
       const pr = $('#hProg'); if (pr) pr.style.width = Math.min(100, eng.score / S.settings.ttTarget * 100) + '%';
@@ -1475,12 +1519,12 @@ function renderHud(){
   const h = $('#hud'); let html = '';
   if (S.phase === 'p1'){
     html = `<div class="hud"><div class="ptitle">PHASE 1<small>盤面づくり</small></div>
-      <div class="hstat score"><small>SCORE</small><b id="hScore">0</b></div><div class="hstat"><small>SPEED</small><b id="hSpeed">×1.0</b></div>
+      <div class="hstat score"><small>SCORE</small><b id="hScore">0</b></div><div class="hstat"><small>LEVEL<i id="hB2B" class="b2b" hidden>B2B</i></small><b id="hLevel">1</b><small class="ln"><span id="hLines">0</span>ライン</small></div>
       <div class="hstat next"><small>NEXT</small><span id="hNext"></span></div><div class="sp"></div>
       <button class="hbtn" data-act="pause">⏸</button><button class="hbtn" data-act="p1finish">✅<small>確定</small></button></div>`;
   } else if (S.phase === 'tt'){
     html = `<div class="hud tthud"><div class="ptitle">⚡TT<small>目標 ${S.settings.ttTarget.toLocaleString()}</small></div>
-      <div class="hstat score"><small>SCORE</small><b id="hScore">0</b></div><div class="hstat"><small>SPEED</small><b id="hSpeed">×1.0</b></div>
+      <div class="hstat score"><small>SCORE</small><b id="hScore">0</b></div><div class="hstat"><small>LEVEL<i id="hB2B" class="b2b" hidden>B2B</i></small><b id="hLevel">1</b><small class="ln"><span id="hLines">0</span>ライン</small></div>
       <div class="hstat next"><small>NEXT</small><span id="hNext"></span></div><div class="sp"></div>
       <button class="hbtn" data-act="pause">⏸</button>
       <button class="hbtn" data-act="ttQuit">✖<small>やめる</small></button>
