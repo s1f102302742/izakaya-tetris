@@ -233,6 +233,24 @@ b,.num{font-weight:700}
 .chips{display:flex;gap:6px;margin-top:12px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
 .chips .lbl{width:100%;font-size:12px;color:var(--sub);font-weight:700;margin-top:4px}
 .chip{flex:none;min-height:44px;padding:0 13px;border-radius:3px;border:1px solid #a98b5c;background:rgba(255,255,255,.5);color:var(--ink);font-weight:700;font-size:15px}
+.chips.wrap{flex-wrap:wrap;overflow:visible;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:4px}
+.chip.on{background:var(--shu);border-color:#7a2112;color:#fff6e6;box-shadow:0 2px 0 #7a2112}
+.chip i{font-style:normal;font-size:10px;font-weight:700;padding:1px 4px;border-radius:3px;background:rgba(200,64,42,.12);color:var(--shu)}
+.chip.on i{background:rgba(255,255,255,.25);color:#fff}
+.seclbl{margin:14px 0 6px;font-weight:700;font-size:14px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.seclbl small{font-size:11px;color:var(--sub);font-weight:500}
+.seclbl small#mSum{font-family:var(--f-num);font-size:13px;color:var(--shu)}
+.addrow{display:flex;gap:6px;margin-top:8px}
+.addrow .tinput{flex:1;min-height:48px;font-size:16px}
+.addrow .btn{flex:none;min-height:48px;padding:0 12px;font-size:14px}
+.tray{display:flex;flex-wrap:wrap;gap:6px;min-height:48px;padding:6px;border:1px dashed rgba(110,80,45,.5);border-radius:4px;background:rgba(255,255,255,.3)}
+.tray .empty{margin:auto;font-size:12px;text-align:center}
+.tchip{display:flex;align-items:center;gap:5px;padding:3px 3px 3px 9px;border-radius:4px;background:#fffaf0;border:1px solid #a98b5c;font-weight:700;font-size:14px;box-shadow:0 1px 0 rgba(122,90,50,.5)}
+.tchip .ic{color:var(--shu)}
+.tchip b{font-family:var(--f-num);font-weight:400;font-size:13px;min-width:26px;text-align:center}
+.tchip .qb,.tchip .rm{width:38px;height:38px;border-radius:4px;border:1px solid #a98b5c;background:linear-gradient(180deg,#fbf4e2,#e8d8b4);color:var(--ink);font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.tchip .rm{border:none;background:none;color:var(--sub);font-size:14px;width:34px}
 .histhead{margin:14px 0 8px;font-family:var(--f-brush);font-size:19px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .histhead small{font-family:var(--f-body);font-size:11px;color:var(--sub);font-weight:500}
 .li.hist{padding:6px 6px 6px 12px}
@@ -971,18 +989,39 @@ function randomBoard(){
 }
 
 /* ========== フェーズ2：飲食登録 ========== */
-function addMenu(type, name, qty){
-  name = name.trim();
-  if (!name){ toast('メニュー名を入れてください', 'ng'); buzz(80); return false; }
-  pushUndo(`${name} を登録`);
+// 1品分を記録してストックを増やす（Undo・表示はしない）。増えたストック数を返す
+function applyMenu(type, name, qty){
   let gain = 1;
   if (type === 'pair'){ const tot = S.carry + qty; gain = Math.floor(tot/2); S.carry = tot % 2; }
   S.stock += gain;
   S.menu.push({type, name, qty: type === 'pair' ? qty : 1, gain, t: Date.now()});
+  return gain;
+}
+function addMenu(type, name, qty){
+  name = name.trim();
+  if (!name){ toast('メニュー名を入れてください', 'ng'); buzz(80); return false; }
+  pushUndo(`${name} を登録`);
+  const gain = applyMenu(type, name, qty);
   save(); render(); buzz(30);
   if (gain) toast(`${TYPE_ICON[type]} ${name}　ストック +${gain}！`, 'good');
   else toast(`${TYPE_ICON[type]} ${name}　あと1個で +1`, 'good');
   return true;
+}
+// 選んだ複数の品をまとめて登録（取り消しは1回でまとめて戻る）
+function addMenuBatch(items){
+  if (!items.length){ toast('登録するメニューを選んでください', 'ng'); buzz(80); return false; }
+  pushUndo(items.length === 1 ? `${items[0].name} を登録` : `${items.length}品を登録`);
+  const gain = items.reduce((a, it) => a + applyMenu(it.type, it.name, it.qty), 0);
+  save(); render(); buzz(30);
+  const names = items.map(it => it.name).join('・');
+  toast(`${names.length > 18 ? items.length + '品' : names}を登録　ストック +${gain}${S.carry ? '（串等の端数1個は持ち越し）' : ''}`, 'good');
+  return true;
+}
+// 選んだ品で増えるストック数（串・寿司等は持ち越しも考える）
+function previewGain(items){
+  let carry = S.carry, gain = 0;
+  items.forEach(it => { if (it.type === 'pair'){ const tot = carry + it.qty; gain += Math.floor(tot/2); carry = tot % 2; } else gain++; });
+  return gain;
 }
 // 同じメニューをまとめる（種類＋名前）
 const menuKey = (type, name) => type + ':' + norm(name);
@@ -1013,15 +1052,36 @@ function decMenu(type, name){
   return true;
 }
 function openMenuInput(){
-  let type = 'food', qty = 2;
-  const chipsHtml = () => PRESETS[type].map(n => `<button class="chip" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+  let type = 'food';
+  const sel = [];   // 選んだ品 {type, name, qty}
+  const unit = t => t === 'drink' ? '杯' : t === 'pair' ? '個' : '皿';
+  const selIndex = (t, n) => sel.findIndex(s => menuKey(s.type, s.name) === menuKey(t, n));
+  const toggle = (t, n) => {
+    const i = selIndex(t, n);
+    if (i >= 0) sel.splice(i, 1); else sel.push({type: t, name: n, qty: t === 'pair' ? 2 : 1});
+    buzz(8);
+  };
+  // 候補：この種類で前に頼んだもの（おかわり）→ よくあるメニュー
+  const candHtml = () => {
+    const prev = [...new Set(S.menu.filter(m => m.type === type).reverse().map(m => m.name))];
+    const prevKeys = new Set(prev.map(n => norm(n)));
+    const presets = PRESETS[type].filter(n => !prevKeys.has(norm(n)));
+    return [...prev.map(n => [n, true]), ...presets.map(n => [n, false])].map(([n, again]) =>
+      `<button class="chip ${selIndex(type, n) >= 0 ? 'on' : ''}" data-n="${esc(n)}">${selIndex(type, n) >= 0 ? '✔ ' : ''}${esc(n)}${again ? '<i>おかわり</i>' : ''}</button>`).join('');
+  };
+  const trayHtml = () => {
+    if (!sel.length) return '<p class="empty">上の候補をタップして選んでください（いくつでもOK）</p>';
+    return sel.map((s, i) => `<div class="tchip">${TYPE_ICON[s.type]}<span>${esc(s.name)}</span>${s.type === 'pair'
+      ? `<button class="qb" data-q="-1" data-i="${i}">−</button><b>${s.qty}個</b><button class="qb" data-q="1" data-i="${i}">＋</button>` : ''}
+      <button class="rm" data-rm="${i}" aria-label="選択をやめる">✖</button></div>`).join('');
+  };
   const histHtml = () => {
     const gs = menuGroups();
-    if (!gs.length) return '<p class="empty">まだ登録はありません。上で入力して「完食・登録」！</p>';
+    if (!gs.length) return '<p class="empty">まだ登録はありません</p>';
     return gs.map(g => `<div class="li hist" data-type="${g.type}" data-name="${esc(g.name)}">
         <span class="ic">${TYPE_ICON[g.type]}</span><span class="nm">${esc(g.name)}</span>
         <button class="pm" data-d="-1" aria-label="1つ減らす">−</button>
-        <b class="cnt">${g.count}<small>${g.type === 'drink' ? '杯' : g.type === 'pair' ? '個' : '皿'}</small></b>
+        <b class="cnt">${g.count}<small>${unit(g.type)}</small></b>
         <button class="pm plus" data-d="1" aria-label="もう1つ登録">＋</button></div>`).join('');
   };
   return modal({
@@ -1030,37 +1090,50 @@ function openMenuInput(){
         <button data-t="food" class="on">🍽 料理<small>完食で+1</small></button>
         <button data-t="drink">🍺 ドリンク<small>飲み切りで+1</small></button>
         <button data-t="pair">🍢 串・寿司等<small>2個で+1</small></button></div>
-      <input id="mName" class="tinput" placeholder="メニュー名（例：唐揚げ）" autocomplete="off" enterkeyhint="done">
-      <div class="qty" id="mQty" hidden><button data-q="-1">−</button><b id="mQtyV">2</b><span>個（本・貫）</span><button data-q="1">＋</button>
-        <small id="mCarry"></small></div>
-      <div class="chips" id="mChips"></div>
-      <div class="histhead">📋 注文履歴 <small>同じものを完食したら「＋」でOK</small></div>
+      <div class="seclbl">① 食べた・飲んだものを選ぶ<small>タップで選択／もう一度で解除・複数OK</small></div>
+      <div class="chips wrap" id="mChips"></div>
+      <div class="addrow"><input id="mName" class="tinput" placeholder="候補にないものは入力" autocomplete="off" enterkeyhint="done"><button class="btn" id="mAdd">＋ 選ぶ</button></div>
+      <div class="seclbl">② 選んだもの<small id="mSum"></small></div>
+      <div class="tray" id="mTray"></div>
+      <div class="histhead">📋 注文履歴 <small>「＋」でもう1つ登録・「−」で取り消し</small></div>
       <div class="list" id="mHist"></div>`,
-    buttons:[{label:'閉じる', value:null}, {label:'✔ 完食・登録', value:'ok', cls:'primary', onClick: el => {
-      const inp = el.querySelector('#mName');
-      if (!addMenu(type, inp.value, qty)) return false;
-      inp.value = ''; el.querySelector('#mHist').innerHTML = iconize(histHtml());
-      return false;   // 続けて登録できるよう開いたまま
+    buttons:[{label:'閉じる', value:null}, {label:'✔ 完食・登録', value:'ok', cls:'primary', onClick: () => {
+      if (!addMenuBatch(sel.slice())) return false;
+      return 'ok';
     }}],
     onOpen(el){
+      const okBtn = el.querySelectorAll('[data-mi]')[1];
       const upd = () => {
         el.querySelectorAll('#mType button').forEach(b => b.classList.toggle('on', b.dataset.t === type));
-        el.querySelector('#mQty').hidden = type !== 'pair';
-        el.querySelector('#mQtyV').textContent = qty;
-        el.querySelector('#mCarry').textContent = `持ち越し中: ${S.carry}個 → 登録後 +${Math.floor((S.carry+qty)/2)} ストック`;
-        el.querySelector('#mChips').innerHTML = iconize(chipsHtml());
+        el.querySelector('#mChips').innerHTML = iconize(candHtml());
+        el.querySelector('#mTray').innerHTML = iconize(trayHtml());
         el.querySelector('#mHist').innerHTML = iconize(histHtml());
+        const g = previewGain(sel);
+        el.querySelector('#mSum').textContent = sel.length ? `${sel.length}品 → ストック +${g}` : '';
+        okBtn.innerHTML = iconize(sel.length ? `✔ 完食・登録<small>選んだ${sel.length}品 → ストック +${g}</small>` : '✔ 完食・登録<small>まず①で選んでください</small>');
+        okBtn.disabled = !sel.length;
+      };
+      const addTyped = () => {
+        const inp = el.querySelector('#mName'), n = inp.value.trim();
+        if (!n){ toast('メニュー名を入れてください', 'ng'); return; }
+        if (selIndex(type, n) < 0) sel.push({type, name: n, qty: type === 'pair' ? 2 : 1});
+        inp.value = ''; inp.blur(); upd();
       };
       el.querySelector('#mType').onclick = e => { const b = e.target.closest('[data-t]'); if (b){ type = b.dataset.t; upd(); } };
-      el.querySelector('#mQty').onclick = e => { const b = e.target.closest('[data-q]'); if (b){ qty = Math.max(1, Math.min(20, qty + +b.dataset.q)); upd(); } };
-      el.querySelector('#mChips').onclick = e => { const b = e.target.closest('[data-n]'); if (b) el.querySelector('#mName').value = b.dataset.n; };
+      el.querySelector('#mChips').onclick = e => { const b = e.target.closest('[data-n]'); if (b){ toggle(type, b.dataset.n); upd(); } };
+      el.querySelector('#mAdd').onclick = addTyped;
+      el.querySelector('#mName').addEventListener('keydown', e => { if (e.key === 'Enter') addTyped(); });
+      el.querySelector('#mTray').onclick = e => {
+        const rm = e.target.closest('[data-rm]'), q = e.target.closest('[data-q]');
+        if (rm){ sel.splice(+rm.dataset.rm, 1); upd(); }
+        else if (q){ const s = sel[+q.dataset.i]; s.qty = Math.max(1, Math.min(20, s.qty + +q.dataset.q)); upd(); }
+      };
       el.querySelector('#mHist').onclick = e => {
         const b = e.target.closest('[data-d]'); if (!b) return;
         const row = b.closest('.hist'), t = row.dataset.type, n = row.dataset.name;
         if (+b.dataset.d > 0) addMenu(t, n, 1); else decMenu(t, n);
         upd();
       };
-      el.querySelector('#mName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
       upd();
     }
   });
@@ -1393,7 +1466,7 @@ function openHowto(){
   return alertM('❓ 遊び方', `<div class="howto">
     <h3>① 盤面づくり（フェーズ1）</h3><p>操作はスワイプ：画面タップで回転、横スワイプで移動、下スワイプで速く落とす、上スワイプで一番下までドロップ（設定でボタン表示も可）。普通にテトリス。10ライン消すごとにレベルが上がって落下が速くなり、さらに時間が経つほど速くなる（時間加速は設定で調整可）。ゲームオーバーになった瞬間の盤面がそのまま本番のスタート盤面に。エディタで微調整もOK。</p>
     <p>すぐ遊びたいときは、タイトルの「🎲 ランダム盤面ですぐ始める」で、ゲームオーバー風の盤面を自動で作ってスタートできます。</p>
-    <h3>② 飲み食いしてストックを稼ぐ</h3><ul><li>料理を完食 / ドリンクを飲み切る → ストック+1</li><li>串・寿司・おでんは2個で+1（端数は持ち越し）</li><li>同じメニューのおかわりもOK。注文履歴の「＋」で一発登録、押し間違いは「−」で戻せる</li></ul>
+    <h3>② 飲み食いしてストックを稼ぐ</h3><ul><li>料理を完食 / ドリンクを飲み切る → ストック+1</li><li>串・寿司・おでんは2個で+1（端数は持ち越し）</li><li>「飲食を登録」で食べた・飲んだものを候補からタップで選び（複数OK）、「完食・登録」でまとめて登録。同じメニューのおかわりもOK。注文履歴の「＋」でも登録でき、押し間違いは「−」で戻せる</li></ul>
     <h3>③ カードを引いてブロックを置く</h3><ul><li>山札は I・J・L・O・S・T・Z・エース・ジョーカーの<b>各1枚（計9枚）</b>。ブロックを置いたら、引いたカードは山札に戻してシャッフル</li><li>ストック1で裏向きのカードから1枚選んでめくる</li><li>めくったら自動で配置画面になり、<b>3秒以内</b>に位置と向きを決める（盤面のタップ＝回転・横スワイプ＝移動・上スワイプ＝設置でもOK）</li><li>ブロックは通常のテトリスと同じく上から落として積み上げる（ブロックをすり抜けて下の隙間には入れない）</li><li>エース・★オールマイティは、盤面の左の一覧からブロックを選んで、そのまま置くまでを3秒で</li><li>盤面の左には山札の残りカードが出ている（✂＝除外中）</li><li>エース・★オールマイティ＝好きなブロック、ジョーカー＝ハズレ</li><li>ストック1で山札から不要なカードを除外できる。除外したカードも、ブロックを1回置いたら山札に戻る</li><li>ジョーカーを引いたときも、除外したカードを含めて全部山札に戻る</li><li><b>上に限界はなし</b>。時間切れで置けない位置だったら、その列の一番上に積み上がる（20段を超えると盤面が自動で縮んで全体が見える）</li></ul>
     <h3>④ 勝利条件</h3><p><b>一番下の段（金色の枠）</b>を消したら GAME CLEAR！</p>
     <h3>スコアとレベル（テトリス共通）</h3><ul>
