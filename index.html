@@ -985,8 +985,9 @@ function tickTimer(now){
   const bar = $('#tbar'); if (bar) bar.style.transform = `scaleX(${Math.max(0, timer.left/timer.total)})`;
   if (timer.left <= 0){ timer = null; placeConfirm(true); }
 }
-const ruleClassic = () => S.settings.rule === 'classic';
-const ruleGravity = () => S.settings.rule !== 'float';
+// 配置は通常テトリスと同じ：ブロックをすり抜けて動かせず、置くと真下に落ちて積み上がる
+const ruleClassic = () => true;
+const ruleGravity = () => true;
 function landing(p){ let q = {...p}; while (!collide(S.board, {...q, y:q.y+1})) q.y++; return q; }
 // 盤面からはみ出さないよう位置を補正
 function clampIn(n){
@@ -1136,7 +1137,6 @@ async function openSettings(){
   const opt = (v, cur, label) => `<option value="${v}" ${String(cur)===String(v)?'selected':''}>${label}</option>`;
   const r = await modal({ title:'⚙ 設定', cls:'tall',
     html:`<label class="f">配置タイマー<select id="sTimer">${[0,3,5,10].map(v => opt(v, st.timer, v ? v+'秒' : 'なし')).join('')}</select></label>
-      <label class="f">配置ルール<select id="sRule">${opt('free', st.rule, '自由配置＋落下')}${opt('float', st.rule, '自由配置（その場固定）')}${opt('classic', st.rule, '上から落とす（本家風）')}</select></label>
       <label class="f">テトリスの操作<select id="sCtrl">${opt('swipe', st.ctrl, 'スワイプ＆タップ')}${opt('both', st.ctrl, 'スワイプ＋ボタンも表示')}</select></label>
       <label class="f">盤面づくりの加速<select id="sP1Speed">${opt('off', st.p1Speed, 'なし')}${opt('normal', st.p1Speed, '普通（1分で2倍速）')}${opt('fast', st.p1Speed, '速い（30秒で2倍速）')}${opt('hell', st.p1Speed, '地獄（15秒で2倍速）')}</select></label>
       <label class="f">テトリスタイム目標点<input id="sTarget" type="number" inputmode="numeric" min="100" step="100" value="${st.ttTarget}"></label>
@@ -1146,7 +1146,7 @@ async function openSettings(){
       <div class="deckgrid">${KINDS.filter(k => k !== 'W').map(k => `<label>${PIECES[k] ? pieceSVG(k,10) : k==='A'?'🂡':'🃏'} ${KIND_LABEL[k]}<input type="number" inputmode="numeric" min="0" max="20" data-dk="${k}" value="${st.deck[k]}"></label>`).join('')}</div>`,
     buttons:[{label:'キャンセル', value:null}, {label:'保存', value:'ok', cls:'primary', onClick: el => {
       const n = (id, def, lo, hi) => { const v = parseInt(el.querySelector(id).value, 10); return isNaN(v) ? def : Math.max(lo, Math.min(hi, v)); };
-      st.timer = +el.querySelector('#sTimer').value; st.rule = el.querySelector('#sRule').value; st.p1Speed = el.querySelector('#sP1Speed').value; st.ctrl = el.querySelector('#sCtrl').value;
+      st.timer = +el.querySelector('#sTimer').value; st.p1Speed = el.querySelector('#sP1Speed').value; st.ctrl = el.querySelector('#sCtrl').value;
       st.ttTarget = n('#sTarget', 2000, 100, 99999); st.ttCost = n('#sCost', 1, 0, 10); st.delCount = n('#sDel', 4, 1, 20);
       el.querySelectorAll('[data-dk]').forEach(i => { const v = parseInt(i.value, 10); st.deck[i.dataset.dk] = isNaN(v) ? 0 : Math.max(0, Math.min(20, v)); });
     }}]
@@ -1158,7 +1158,7 @@ function openHowto(){
     <h3>① 盤面づくり（フェーズ1）</h3><p>操作はスワイプ：画面タップで回転、横スワイプで移動、下スワイプで速く落とす、上スワイプで一番下までドロップ（設定でボタン表示も可）。普通にテトリス。ただし時間が経つほど落下がどんどん速くなる（設定で調整可）。ゲームオーバーになった瞬間の盤面がそのまま本番のスタート盤面に。エディタで微調整もOK。</p>
     <p>すぐ遊びたいときは、タイトルの「🎲 ランダム盤面ですぐ始める」で、ゲームオーバー風の盤面を自動で作ってスタートできます。</p>
     <h3>② 飲み食いしてストックを稼ぐ</h3><ul><li>料理を完食 / ドリンクを飲み切る → ストック+1</li><li>串・寿司・おでんは2個で+1（端数は持ち越し）</li><li>同じメニューのおかわりもOK。注文履歴の「＋」で一発登録、押し間違いは「−」で戻せる</li></ul>
-    <h3>③ カードを引いてブロックを置く</h3><ul><li>山札は I・J・L・O・S・T・Z・エース・ジョーカーの<b>各1枚（計9枚）</b>。ブロックを置いたら、引いたカードは山札に戻してシャッフル</li><li>ストック1で裏向きのカードから1枚選んでめくる</li><li>めくったら自動で配置画面になり、<b>3秒以内</b>に位置と向きを決める（盤面タップ・ドラッグで移動もできる）</li><li>エース・★オールマイティは、盤面の左の一覧からブロックを選んで、そのまま置くまでを3秒で</li><li>盤面の左には山札の残りカードが出ている（✂＝除外中）</li><li>エース・★オールマイティ＝好きなブロック、ジョーカー＝ハズレ</li><li>ストック1で山札から不要なカードを除外できる。除外したカードも、ブロックを1回置いたら山札に戻る</li><li>ジョーカーを引いたときも、除外したカードを含めて全部山札に戻る</li><li><b>上に限界はなし</b>。時間切れで置けない位置だったら、その列の一番上に積み上がる（20段を超えると盤面が自動で縮んで全体が見える）</li></ul>
+    <h3>③ カードを引いてブロックを置く</h3><ul><li>山札は I・J・L・O・S・T・Z・エース・ジョーカーの<b>各1枚（計9枚）</b>。ブロックを置いたら、引いたカードは山札に戻してシャッフル</li><li>ストック1で裏向きのカードから1枚選んでめくる</li><li>めくったら自動で配置画面になり、<b>3秒以内</b>に位置と向きを決める（盤面のタップ＝回転・横スワイプ＝移動・上スワイプ＝設置でもOK）</li><li>ブロックは通常のテトリスと同じく上から落として積み上げる（ブロックをすり抜けて下の隙間には入れない）</li><li>エース・★オールマイティは、盤面の左の一覧からブロックを選んで、そのまま置くまでを3秒で</li><li>盤面の左には山札の残りカードが出ている（✂＝除外中）</li><li>エース・★オールマイティ＝好きなブロック、ジョーカー＝ハズレ</li><li>ストック1で山札から不要なカードを除外できる。除外したカードも、ブロックを1回置いたら山札に戻る</li><li>ジョーカーを引いたときも、除外したカードを含めて全部山札に戻る</li><li><b>上に限界はなし</b>。時間切れで置けない位置だったら、その列の一番上に積み上がる（20段を超えると盤面が自動で縮んで全体が見える）</li></ul>
     <h3>④ 勝利条件</h3><p><b>一番下の段（金色の枠）</b>を消したら GAME CLEAR！</p>
     <h3>⚡ テトリスタイム</h3><p>ストックを払って通常テトリスに挑戦（だんだん速くなる）。目標点を超えると「🎁 報酬獲得」ボタンが出て、押せば終了。続けてハイスコアを狙ってもOK。報酬は「★オールマイティ（山札に追加され、ゲーム中ずっと入る）」か「ブロック削除カード（手札）」。</p>
     <h3>↩ 取り消し</h3><p>酔って押し間違えたら「戻す」で直前の操作を取り消せます。進行は自動保存されます。</p></div>`);
@@ -1378,17 +1378,16 @@ function renderControls(){
       break;
     case 'p2':
       if (S.pending){
-        const cl = ruleClassic();
-        h = `<div class="tbrow">${timer ? '<div class="tbarw"><div id="tbar"></div></div>' : `<div class="hint small" style="flex:1">${cl ? '上から落とすルール' : '盤面タップ・ドラッグでも移動できます'}</div>`}
+        h = `<div class="tbrow">${timer ? '<div class="tbarw"><div id="tbar"></div></div>' : '<div class="sp"></div>'}
             <button class="btn mini" data-act="undo">↩ 取り消し</button></div>
+          <div class="hint small">盤面でも操作OK：タップ＝回転／横スワイプ＝移動／上スワイプ＝設置</div>
           <div class="pad">
-            <button class="btn g mv l" data-hold="left">◀</button>
-            <button class="btn g mv u" data-hold="up" ${cl ? 'disabled' : ''}>▲</button>
-            <button class="btn g mv d half" data-hold="down">▼</button>
-            <button class="btn g mv r" data-hold="right">▶</button>
+            <button class="btn g mv l" data-hold="left">◀<small>左へ</small></button>
+            <button class="btn g mv d" data-hold="down">▼<small>下へ</small></button>
+            <button class="btn g mv r" data-hold="right">▶<small>右へ</small></button>
             <button class="btn g rot rl" data-tap="rotL">⟲<small>左回転</small></button>
             <button class="btn g rot rr" data-tap="rotR">⟳<small>右回転</small></button>
-            <button class="btn ok act" data-tap="place">✔ ここに置く<small>${cl ? '真下に落とす' : ruleGravity() ? '下に落ちて止まる' : 'この位置に固定'}</small></button>
+            <button class="btn ok act" data-tap="place">✔ 設置<small>真下に落として積む</small></button>
           </div>`;
       } else if (S.delMode){
         h = `<div class="hint">消したいブロックをタップ（${S.delMode.sel.length} / ${S.settings.delCount}）</div>
@@ -1563,47 +1562,59 @@ function boardPointer(e, first){
 }
 cv.addEventListener('pointerdown', e => { e.preventDefault(); if (eng) return; try { cv.setPointerCapture(e.pointerId); } catch(_){} boardPointer(e, true); });
 
-// 通常テトリス（盤面づくり・テトリスタイム）のスワイプ操作。HUD とボタン以外の画面全体が操作エリア
-//  タップ＝回転 / 横スワイプ＝移動（指の移動量に合わせて1マスずつ）
-//  下スワイプ＝速く落とす（指を離すまで高速落下） / 上スワイプ＝一番下までドロップ
+// スワイプ操作（盤面づくり・テトリスタイム・カードを引いたあとの配置で共通）。HUD とボタン以外の画面全体が操作エリア
+//  タップ＝回転 / 横スワイプ＝移動（指の移動量に合わせて1マスずつ。ブロックはすり抜けない）
+//  下スワイプ＝下へ（通常テトリスは指を離すまで高速落下） / 上スワイプ＝一番下まで落とす（配置では設置）
+function gestureTarget(){
+  if (eng) return eng.over ? null : {
+    move: d => eng.move(d), down: () => eng.soft(), drop: () => eng.hard(), rotate: () => eng.rotate(1),
+    hold: on => { eng.softing = on; }
+  };
+  if (S.phase === 'p2' && S.pending && S.pending.t) return {
+    move: d => movePending(d, 0), down: () => movePending(0, 1), drop: () => placeConfirm(false), rotate: () => rotatePending(1),
+    hold: () => {}
+  };
+  return null;
+}
 let gest = null;
 const appEl = $('#app');
 appEl.addEventListener('pointerdown', e => {
-  if (!eng || eng.over || modalDepth || ui.title || e.target.closest('button, #hud')) return;
+  if (modalDepth || ui.title || e.target.closest('button, #hud')) return;
+  if (!gestureTarget()) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   e.preventDefault(); try { appEl.setPointerCapture(e.pointerId); } catch(_){}
   gest = {id: e.pointerId, x0: e.clientX, y0: e.clientY, ax: e.clientX, ay: e.clientY, t: performance.now(), acted: false, dropped: false};
 });
 appEl.addEventListener('pointermove', e => {
-  const g = gest; if (!g || !eng || e.pointerId !== g.id || g.dropped) return;
+  const g = gest, tg = gestureTarget(); if (!g || !tg || e.pointerId !== g.id || g.dropped) return;
   const step = Math.max(18, cellPx * 0.9);       // 1マス動かすのに必要な指の移動量
   let dx = e.clientX - g.ax, dy = e.clientY - g.ay;
   // 横移動：主に横に動いているとき
   if (Math.abs(dx) >= step && Math.abs(dx) > Math.abs(dy) * 0.8){
     const n = Math.trunc(dx / step);
-    for (let i = 0; i < Math.abs(n); i++) eng.move(Math.sign(n));
+    for (let i = 0; i < Math.abs(n); i++) tg.move(Math.sign(n));
     g.ax += n * step; g.ay = e.clientY; g.acted = true;
-    if (eng.softing){ eng.softing = false; }
+    tg.hold(false);
     return;
   }
-  // 上スワイプ：ドロップ（1回だけ）
+  // 上スワイプ：一番下まで落とす（1回だけ）
   if (-dy >= step * 1.6 && -dy > Math.abs(dx) * 1.5){
-    eng.hard(); buzz(15); g.dropped = true; g.acted = true; return;
+    tg.drop(); buzz(15); g.dropped = true; g.acted = true; return;
   }
-  // 下スワイプ：指の動きに合わせて下げ、そのまま押さえていれば高速落下
+  // 下スワイプ：指の動きに合わせて下げる
   if (dy >= step && dy > Math.abs(dx) * 1.2){
     const n = Math.trunc(dy / step);
-    for (let i = 0; i < n; i++) eng.soft();
+    for (let i = 0; i < n; i++) tg.down();
     g.ay += n * step; g.ax = e.clientX; g.acted = true;
-    eng.softing = true;
+    tg.hold(true);
   }
 });
 const gestEnd = e => {
-  const g = gest; gest = null;
+  const g = gest, tg = gestureTarget(); gest = null;
   if (eng) eng.softing = false;
-  if (!g || !eng || e.pointerId !== g.id) return;
+  if (!g || !tg || e.pointerId !== g.id) return;
   const moved = Math.hypot(e.clientX - g.x0, e.clientY - g.y0);
-  if (!g.acted && moved < 12 && performance.now() - g.t < 350){ eng.rotate(1); buzz(8); }
+  if (!g.acted && moved < 12 && performance.now() - g.t < 350){ tg.rotate(); buzz(8); }
 };
 appEl.addEventListener('pointerup', gestEnd);
 appEl.addEventListener('pointercancel', () => { gest = null; if (eng) eng.softing = false; });
