@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>居酒屋テトリス</title>
+<style>
+:root{--bg:#0a0a12;--panel:#151624;--line:#2c2e48;--txt:#f5f5fa;--sub:#a9acc8;--acc:#ff6a3d;--gold:#ffc94a;--ok:#34d399;--ng:#ff4d6d}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Segoe UI",sans-serif;overflow:hidden;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+button{font-family:inherit;touch-action:manipulation}
+input,select{font-family:inherit;font-size:17px;-webkit-user-select:text;user-select:text}
+
+#app{position:fixed;inset:0;display:flex;flex-direction:column;gap:6px;padding:calc(env(safe-area-inset-top) + 6px) 8px calc(env(safe-area-inset-bottom) + 8px)}
+#hud{flex:none}
+#boardWrap{flex:1 1 0;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#board{display:block;border-radius:6px;box-shadow:0 0 0 2px #2c2e48,0 0 28px rgba(255,106,61,.18);touch-action:none}
+#boardWrap.shake{animation:shake .3s}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#controls{flex:none;display:flex;flex-direction:column;gap:6px}
+
+.hud{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:5px 8px;min-height:54px}
+.hstat{display:flex;flex-direction:column;align-items:center;min-width:42px;line-height:1.1}
+.hstat small,.stock small,.ptitle small{font-size:10px;color:var(--sub);font-weight:700;letter-spacing:.03em}
+.hstat b{font-size:18px;font-variant-numeric:tabular-nums}
+.hstat b small{font-size:10px;margin-left:1px}
+.hstat.score{min-width:64px}
+.hstat.score b{font-size:22px;color:var(--gold);text-shadow:0 0 10px rgba(255,201,74,.4)}
+.tthud{flex-wrap:wrap;row-gap:2px}
+.ttbar{flex-basis:100%;display:flex;align-items:center;gap:8px}
+.ttbar span{font-size:11px;font-weight:800;color:var(--sub);white-space:nowrap}
+.scorebox{text-align:center;background:#1d1f33;border-radius:14px;padding:10px;margin-bottom:8px}
+.scorebox small{display:block;font-size:11px;color:var(--sub);font-weight:800;letter-spacing:.1em}
+.scorebox b{display:block;font-size:40px;color:var(--gold);line-height:1.1;text-shadow:0 0 16px rgba(255,201,74,.45)}
+.scorebox span{font-size:13px;color:var(--sub);font-weight:700}
+.pulse{animation:pulse 1s ease-out}
+@keyframes pulse{0%{transform:scale(1.6);color:var(--gold)}100%{transform:none}}
+.stock{display:flex;flex-direction:column;align-items:center;min-width:64px;line-height:1;padding:0 4px;border-right:1px solid var(--line);margin-right:2px}
+.stock b{font-size:32px;color:var(--gold);text-shadow:0 0 12px rgba(255,201,74,.45);font-variant-numeric:tabular-nums}
+.stock b i{font-size:14px;font-style:normal;color:var(--sub)}
+.ptitle{display:flex;flex-direction:column;font-weight:900;font-size:15px;line-height:1.1;color:var(--acc)}
+.sp{flex:1}
+.hbtn{min-width:48px;min-height:48px;border-radius:12px;border:2px solid var(--line);background:#1d1f33;color:var(--txt);font-size:20px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.hbtn small{font-size:10px;color:var(--sub)}
+.hbtn.gold{background:linear-gradient(180deg,#ffd666,#e0a521);color:#221a00;border-color:#ffe08a}
+.hbtn.gold small{color:#4a3800}
+.next svg{display:block;margin-top:2px}
+.progress{flex:1;height:10px;background:#0b0c16;border-radius:6px;overflow:hidden;border:1px solid var(--line);min-width:50px}
+.progress div{height:100%;background:linear-gradient(90deg,var(--acc),var(--gold));width:0}
+
+.row{display:grid;gap:6px}
+.r2{grid-template-columns:1fr 1fr}.r3{grid-template-columns:repeat(3,1fr)}
+.span2{grid-column:span 2}.span3{grid-column:span 3}
+.btn{min-height:56px;border-radius:14px;border:2px solid var(--line);background:var(--panel);color:var(--txt);font-size:17px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.1;cursor:pointer;padding:4px 6px;transition:transform .05s}
+.btn small{font-size:11px;color:var(--sub);font-weight:700}
+.btn.g{font-size:28px}
+.btn:active,.btn.pressed{transform:scale(.95);filter:brightness(1.25)}
+.btn.primary{background:linear-gradient(180deg,#ff7a45,#e3412a);border-color:#ff9a6a;color:#fff}
+.btn.primary small{color:#ffe1d3}
+.btn.gold{background:linear-gradient(180deg,#ffd666,#e0a521);color:#221a00;border-color:#ffe08a}
+.btn.gold small{color:#4a3800}
+.btn.ok{background:linear-gradient(180deg,#3ee0a5,#12a06e);color:#00261a;border-color:#8af2cd;font-size:20px}
+.btn.ok small{color:#063d29}
+.btn.blue{background:linear-gradient(180deg,#4f8bff,#2b5fd9);border-color:#7fa9ff}
+.btn.blue small{color:#dbe6ff}
+.btn:disabled{opacity:.3;pointer-events:none}
+.hint{text-align:center;font-size:14px;color:var(--gold);font-weight:800;min-height:20px}
+
+.tbarw{height:14px;background:#0b0c16;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#tbar{height:100%;width:100%;background:linear-gradient(90deg,#ff4d6d,#ffc94a);transform-origin:left}
+#cd{position:absolute;top:8px;right:10px;font-size:54px;font-weight:900;color:var(--gold);text-shadow:0 0 16px rgba(0,0,0,.9),0 0 20px rgba(255,201,74,.6);pointer-events:none;font-variant-numeric:tabular-nums}
+#cd.danger{color:var(--ng)}
+#banner{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:34px;font-weight:900;pointer-events:none;color:#fff;text-shadow:0 0 10px #000,0 0 24px var(--acc);opacity:0}
+#banner.show{animation:ban 1.1s ease-out}
+@keyframes ban{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.1)}30%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
+#pauseOv{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}
+#pauseOv button{min-width:200px;font-size:22px}
+#pieceTag{position:absolute;top:72px;right:10px;font-weight:900;font-size:14px;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:8px;pointer-events:none;display:flex;align-items:center;gap:6px}
+
+.palette{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}
+.sw{min-height:48px;border-radius:10px;border:3px solid #2c2e48;color:#fff;font-weight:900;font-size:14px}
+.sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--acc)}
+
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 6px);transform:translateX(-50%);background:#22243a;border:2px solid var(--line);color:#fff;padding:10px 16px;border-radius:12px;font-weight:800;font-size:16px;z-index:80;opacity:0;pointer-events:none;transition:opacity .2s;max-width:92vw;text-align:center}
+#toast.show{opacity:1}
+#toast.ng{border-color:var(--ng);background:#3a1420}
+#toast.good{border-color:var(--gold);background:#3a2d0b}
+
+.modal-back{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));padding-top:calc(56px + env(safe-area-inset-top))}
+.modal{width:100%;max-width:520px;max-height:100%;display:flex;flex-direction:column;background:#161728;border:2px solid var(--line);border-radius:20px;padding:16px;gap:12px;animation:up .2s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.modal h2{font-size:20px;font-weight:900}
+.mbody{overflow:auto;-webkit-overflow-scrolling:touch;font-size:16px;line-height:1.6;min-height:0}
+.mbtns{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.mbtns:empty{display:none}
+.modal.ng{border-color:var(--ng);box-shadow:0 0 50px rgba(255,77,109,.55)}
+.modal.ng h2{color:var(--ng);font-size:30px;text-align:center}
+.modal.good{border-color:var(--gold);box-shadow:0 0 50px rgba(255,201,74,.45)}
+.modal.good h2{color:var(--gold)}
+.modal.tall{height:100%}
+.bigmsg{font-size:20px;font-weight:800;text-align:center;padding:6px 0}
+
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.seg button{min-height:54px;border-radius:12px;border:2px solid var(--line);background:#1d1f33;color:var(--sub);font-weight:800;font-size:15px;line-height:1.15}
+.seg button.on{background:#2b1d16;border-color:var(--acc);color:#fff}
+.seg button small{display:block;font-size:10px}
+.tinput{width:100%;min-height:54px;border-radius:12px;border:2px solid var(--line);background:#0b0c16;color:#fff;padding:0 14px;font-size:18px;font-weight:700}
+.tinput:focus{outline:none;border-color:var(--acc)}
+.qty{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.qty button{width:54px;height:54px;border-radius:12px;border:2px solid var(--line);background:#1d1f33;color:#fff;font-size:26px;font-weight:900}
+.qty b{font-size:28px;min-width:40px;text-align:center}
+.qty small{color:var(--sub);font-size:12px;width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chips .lbl{width:100%;font-size:12px;color:var(--sub);font-weight:700;margin-top:4px}
+.chip{min-height:44px;padding:0 12px;border-radius:22px;border:2px solid var(--line);background:#1d1f33;color:#fff;font-weight:700;font-size:15px}
+.chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.chip{flex:none}
+.histhead{margin:14px 0 8px;font-weight:900;font-size:15px}
+.histhead small{display:block;font-size:11px;color:var(--sub);font-weight:700}
+.li.hist{padding:6px 6px 6px 12px}
+.pm{width:52px;height:48px;border-radius:12px;border:2px solid var(--line);background:#25273d;color:#fff;font-size:26px;font-weight:900;flex:none}
+.pm.plus{background:linear-gradient(180deg,#4f8bff,#2b5fd9);border-color:#7fa9ff}
+.pm:active{transform:scale(.93)}
+.cnt{min-width:44px;text-align:center;font-size:22px;color:var(--gold);flex:none}
+.cnt small{font-size:11px;color:var(--sub);margin-left:1px}
+.empty{color:var(--sub);font-size:14px}
+
+.typegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tbtn{min-height:84px;border-radius:14px;border:2px solid var(--line);background:#1d1f33;color:#fff;font-weight:900;font-size:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.tbtn:disabled{opacity:.3}
+.tbtn{position:relative}
+.tbtn.exon{border-color:var(--ng);background:#3a1420;opacity:.75}
+.tbtn.exon svg,.tbtn.exon>span:first-child{filter:grayscale(.7)}
+.exbadge{position:absolute;top:4px;right:6px;color:var(--ng);font-size:14px}
+.tbtn small{font-size:11px;color:var(--sub)}
+
+.list{display:flex;flex-direction:column;gap:6px}
+.li{display:flex;align-items:center;gap:10px;background:#1d1f33;border-radius:12px;padding:8px 12px}
+.li .ic{font-size:22px}.li .nm{flex:1;font-weight:800}.li .gn{color:var(--gold);font-weight:900}.li .tm{color:var(--sub);font-size:12px}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;text-align:center}
+.sum div{background:#1d1f33;border-radius:12px;padding:8px}
+.sum b{display:block;font-size:24px;color:var(--gold)}
+.sum small{color:var(--sub);font-size:11px}
+
+.f{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-weight:700}
+.f select,.f input{min-height:44px;border-radius:10px;border:2px solid var(--line);background:#0b0c16;color:#fff;padding:0 10px;max-width:55%}
+.f input[type=number]{width:90px}
+.deckgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.deckgrid label{display:flex;flex-direction:column;align-items:center;gap:4px;background:#1d1f33;border-radius:12px;padding:8px;font-size:12px;font-weight:800}
+.deckgrid input{width:64px;min-height:40px;border-radius:8px;border:2px solid var(--line);background:#0b0c16;color:#fff;text-align:center}
+.howto h3{color:var(--gold);font-size:16px;margin-top:10px}
+.howto p,.howto li{font-size:15px;color:#dcdcea}
+.howto ul{padding-left:18px}
+
+/* カード表面 */
+.card{width:100%;height:100%;border-radius:16px;background:linear-gradient(160deg,#fdfbf5,#e9e3d3);color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-weight:900;text-align:center;box-shadow:0 10px 50px rgba(0,0,0,.6),0 0 0 6px #fff inset,0 0 0 8px #c9b98f inset}
+.card .big{font-size:56px;line-height:1}
+.card .nm{font-size:22px}
+.card .ds{font-size:13px;color:#555;padding:0 14px}
+.card.ace,.card.wild{background:linear-gradient(160deg,#fff6cc,#ffc94a);box-shadow:0 0 40px rgba(255,201,74,.6),0 0 0 6px #fff8dd inset,0 0 0 8px #c98f1a inset}
+.card.del{background:linear-gradient(160deg,#ffe1e6,#ff8a9c);box-shadow:0 0 40px rgba(255,77,109,.5),0 0 0 6px #fff inset,0 0 0 8px #c0344c inset}
+.card.joker{background:linear-gradient(160deg,#3a0d18,#12040a);color:#ff4d6d;box-shadow:0 10px 50px rgba(255,77,109,.5),0 0 0 6px #ff4d6d inset}
+.card.joker .ds{color:#ff9aac}
+/* カード裏面（提灯柄） */
+.cback{border-radius:8px;border:3px solid #f3e3c2;background:radial-gradient(circle at 50% 50%,rgba(255,120,60,.9) 0 14%,transparent 15%),repeating-linear-gradient(45deg,#8a1424 0 5px,#5c0a18 5px 10px);box-shadow:0 3px 8px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.cback::after{content:'🏮';font-size:calc(var(--cw,60px) * .38);filter:drop-shadow(0 0 4px rgba(0,0,0,.6))}
+/* 山札スプレッド */
+.spread{position:fixed;inset:0;z-index:60;background:radial-gradient(ellipse at 50% 30%,#2a1510 0%,#07070c 70%);display:flex;flex-direction:column;gap:8px;padding:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 10px)}
+.sp-head{text-align:center;line-height:1.3}
+.sp-head b{font-size:20px;font-weight:900}
+.sp-head small{display:block;color:var(--sub);font-size:13px;font-weight:700}
+.sp-head small em{color:var(--gold);font-style:normal}
+.sp-grid{flex:1;min-height:0;display:grid;justify-content:center;align-content:center;gap:6px}
+.sp-grid .cback{cursor:pointer;animation:deal .3s ease-out backwards;transition:transform .12s,opacity .25s}
+.sp-grid .cback:active{transform:translateY(-6px) scale(1.06)!important}
+.sp-grid.picked .cback{opacity:.15;pointer-events:none}
+.spread:has(.picked) .sp-hand,.spread:has(.picked) .sp-foot,.spread.picked .sp-hand,.spread.picked .sp-foot{visibility:hidden}
+@keyframes deal{from{opacity:0;transform:translateY(-40px) rotate(-10deg) scale(.6)}}
+.sp-hand{display:flex;align-items:center;gap:8px;justify-content:center}
+.sp-hand>span{font-size:12px;color:var(--sub);font-weight:800}
+.sp-foot{display:grid;grid-template-columns:1fr;gap:6px}
+.sp-msg{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 90px);text-align:center;font-weight:900;font-size:16px;color:#fff;text-shadow:0 0 8px #000;z-index:66;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.4}}
+/* 大きく表示されるカード（裏→表に回転） */
+.bigcard{position:fixed;width:200px;height:280px;z-index:65;transform-origin:0 0;perspective:900px}
+.bigcard .inner{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.3,1.4,.5,1)}
+.bigcard.flipped .inner{transform:rotateY(180deg)}
+.bigcard .face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.bigcard .face.cback{--cw:200px;border-radius:16px;border-width:6px}
+.bigcard .face.front{transform:rotateY(180deg)}
+.bigcard .get{position:absolute;left:0;right:0;top:-54px;text-align:center;font-size:36px;font-weight:900;color:var(--gold);text-shadow:0 0 18px rgba(255,201,74,.9),0 2px 0 #000;opacity:0}
+.bigcard.flipped .get{animation:getpop .6s .35s ease-out forwards}
+@keyframes getpop{0%{opacity:0;transform:scale(.4)}60%{opacity:1;transform:scale(1.2)}100%{opacity:1;transform:scale(1)}}
+.bigcard .shine{position:absolute;inset:0;border-radius:16px;overflow:hidden;pointer-events:none;transform:rotateY(180deg);backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.bigcard .shine::before{content:'';position:absolute;top:-50%;left:-80%;width:50%;height:200%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);transform:rotate(20deg)}
+.bigcard.flipped .shine::before{animation:shine 1.1s .5s ease-out}
+@keyframes shine{to{left:140%}}
+.dim{position:fixed;inset:0;z-index:64;background:rgba(0,0,0,.78)}
+/* 手札 */
+.hand{display:flex;align-items:center;gap:10px;background:linear-gradient(180deg,#1d1a10,#151624);border:1px solid #4a3d1a;border-radius:14px;padding:4px 10px;min-height:68px}
+.hand .hlabel{font-size:11px;color:var(--gold);font-weight:900;writing-mode:vertical-rl;letter-spacing:.2em}
+.hgroup{display:flex;align-items:center;padding-right:6px}
+.mcard{width:44px;height:60px;border-radius:7px;border:2px solid #fff8dd;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:20px;line-height:1;color:#2a1d00;flex:none;box-shadow:-3px 2px 6px rgba(0,0,0,.5);transition:transform .12s;padding:0;font-family:inherit}
+.mcard small{font-size:9px;margin-top:3px}
+.mcard.wild{background:linear-gradient(160deg,#fff6cc,#ffc94a)}
+.mcard.del{background:linear-gradient(160deg,#ffe1e6,#ff8a9c);color:#4a0010}
+.hgroup .mcard+.mcard{margin-left:-28px}
+.hgroup .mcard:nth-child(2){transform:rotate(4deg)}.hgroup .mcard:nth-child(3){transform:rotate(8deg)}.hgroup .mcard:nth-child(4){transform:rotate(12deg)}
+.mcard:active{transform:translateY(-6px)!important}
+.mcard.incoming{visibility:hidden}
+.mcard.newc{animation:newc .9s ease-out}
+@keyframes newc{0%{box-shadow:0 0 0 0 rgba(255,201,74,.9)}100%{box-shadow:0 0 0 14px rgba(255,201,74,0)}}
+.hcount{font-weight:900;color:var(--gold);font-size:16px;margin-left:4px}
+.hhint{flex:1;text-align:right;font-size:11px;color:var(--sub);font-weight:700;line-height:1.3}
+.cardpick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.cardpick button{height:200px;border:none;background:none;padding:0;border-radius:16px;font-family:inherit}
+.cardpick .card{gap:8px}
+.cardpick .card .big{font-size:44px}
+.cardpick .card .nm{font-size:17px}
+.cardpick .card .ds{font-size:11px;padding:0 8px}
+
+#title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;padding-top:calc(env(safe-area-inset-top) + 24px);padding-bottom:calc(env(safe-area-inset-bottom) + 24px);background:radial-gradient(ellipse at 50% 20%,#3a1a10 0%,var(--bg) 60%)}
+#title .logo{font-size:64px;line-height:1;filter:drop-shadow(0 0 20px rgba(255,90,40,.7))}
+#title h1{font-size:36px;font-weight:900;letter-spacing:.04em;text-align:center;line-height:1.15}
+#title h1 span{display:block;font-size:14px;color:var(--gold);letter-spacing:.3em;margin-top:6px}
+#title .menu{width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px;margin-top:16px}
+#title .menu .btn{min-height:62px;font-size:18px}
+
+.confetti{position:fixed;top:-20px;width:10px;height:16px;z-index:90;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+
+@media (max-height:680px){.btn{min-height:50px}.btn.g{font-size:24px}.hud{min-height:48px}.stock b{font-size:26px}}
+@media (max-height:600px){.btn{min-height:48px;font-size:15px}.btn small{display:none}}
+</style>
+</head>
+<body>
+
+<div id="title" hidden></div>
+
+<div id="app" hidden>
+  <div id="hud"></div>
+  <div id="boardWrap">
+    <canvas id="board"></canvas>
+    <div id="pieceTag" hidden></div>
+    <div id="cd" hidden></div>
+    <div id="banner"></div>
+    <div id="pauseOv" hidden><button class="btn primary" data-act="resumeEng">▶ 再開</button></div>
+  </div>
+  <div id="controls"></div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ========== 定数 ========== */
+const W = 10, H = 20;
+const TYPES = ['I','J','L','O','S','T','Z'];
+const KINDS = [...TYPES, 'A', 'X', 'W'];   // W = テトリスタイムで獲得したオールマイティ（山札にずっと入る）
+const TID = {I:1,J:2,L:3,O:4,S:5,T:6,Z:7};
+const TNAME = ['', 'I','J','L','O','S','T','Z'];
+const COLORS = [null,'#22d3ee','#3b82f6','#fb923c','#facc15','#22c55e','#c084fc','#f43f5e','#9ca3af'];
+const KIND_LABEL = {I:'I',J:'J',L:'L',O:'O',S:'S',T:'T',Z:'Z',A:'エース',X:'ジョーカー',W:'オールマイティ'};
+const PIECES = {
+  I:{n:4,c:[[0,1],[1,1],[2,1],[3,1]]},
+  J:{n:3,c:[[0,0],[0,1],[1,1],[2,1]]},
+  L:{n:3,c:[[2,0],[0,1],[1,1],[2,1]]},
+  O:{n:2,c:[[0,0],[1,0],[0,1],[1,1]]},
+  S:{n:3,c:[[1,0],[2,0],[0,1],[1,1]]},
+  T:{n:3,c:[[1,0],[0,1],[1,1],[2,1]]},
+  Z:{n:3,c:[[0,0],[1,0],[1,1],[2,1]]},
+};
+const SAVE_KEY = 'izakayaTetris.v1';
+const BEST_KEY = 'izakayaTetris.best';
+function loadBest(){ try { return Object.assign({p1:0, tt:0}, JSON.parse(localStorage.getItem(BEST_KEY)) || {}); } catch(e){ return {p1:0, tt:0}; } }
+let BEST = loadBest();
+// スコアを記録。ベスト更新なら true
+function recordBest(mode, sc){
+  if (sc <= (BEST[mode]||0)) return false;
+  BEST[mode] = sc; try { localStorage.setItem(BEST_KEY, JSON.stringify(BEST)); } catch(e){}
+  return true;
+}
+const DEFAULT_SETTINGS = {
+  timer: 3, rule: 'free', p1Speed: 'normal', ttTarget: 2000, ttCost: 1, delCount: 4,
+  deck: {I:1,J:1,L:1,O:1,S:1,T:1,Z:1,A:1,X:1}, deckV: 2   // 本来のルール：各カード1枚ずつ（計9枚）
+};
+const PRESETS = {
+  food: ['枝豆','唐揚げ','ポテトフライ','だし巻き玉子','冷奴','刺身盛り','シーザーサラダ','たこわさ','もつ煮','餃子','焼きそば','ホッケ','軟骨揚げ','漬物盛り','焼きおにぎり','お茶漬け'],
+  drink:['生ビール','ハイボール','レモンサワー','ウーロンハイ','緑茶ハイ','日本酒','梅酒','ウーロン茶','コーラ','水'],
+  pair: ['ねぎま','もも','つくね','皮','ぼんじり','砂肝','サーモン','まぐろ','えび','大根','たまご','こんにゃく','ちくわ'],
+};
+const TYPE_ICON = {food:'🍽',drink:'🍺',pair:'🍢'};
+const kindIcon = (k, s = 14) => PIECES[k] ? pieceSVG(k, s) : `<span style="font-size:${s*1.8}px;line-height:1">${{A:'🂡', X:'🃏', W:'★'}[k]}</span>`;
+
+/* ========== ユーティリティ ========== */
+const $ = s => document.querySelector(s);
+const clone = o => JSON.parse(JSON.stringify(o));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const emptyBoard = () => Array.from({length:H}, () => Array(W).fill(0));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch(e){} };
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function norm(s){
+  return String(s).normalize('NFKC').toLowerCase().replace(/[\s・　]+/g,'')
+    .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+}
+const _cellCache = {};
+function cellsOf(t, r){
+  const key = t + (r & 3);
+  if (_cellCache[key]) return _cellCache[key];
+  const n = PIECES[t].n; let c = PIECES[t].c.map(a => a.slice());
+  for (let i = 0; i < (r & 3); i++) c = c.map(([x,y]) => [n-1-y, x]);
+  return (_cellCache[key] = c);
+}
+const absCells = p => cellsOf(p.t, p.r).map(([x,y]) => [p.x+x, p.y+y]);
+function collide(b, p, above){
+  for (const [x,y] of absCells(p)){
+    if (x < 0 || x >= W || y >= b.length) return true;
+    if (y < 0){ if (above) continue; return true; }
+    if (b[y][x]) return true;
+  }
+  return false;
+}
+const inBounds = (p, h = S.board.length) => absCells(p).every(([x,y]) => x>=0 && x<W && y>=0 && y<h);
+// 盤面の一番上のブロックの行（空なら行数）
+function topRow(b){ for (let y = 0; y < b.length; y++) if (b[y].some(v => v)) return y; return b.length; }
+// フェーズ2は上限なし：一番上のブロックの上に常に HEADROOM 段の空きを確保し、
+// 余った空き行は削る（ただし最低20段）
+const HEADROOM = 4;
+function fitBoard(){
+  const b = S.board;
+  while (topRow(b) < HEADROOM) b.unshift(Array(W).fill(0));
+  while (b.length > H && topRow(b) > HEADROOM) b.shift();
+}
+const viewRows = () => eng ? H : S.board.length;
+const fullRows = b => b.map((r,i) => r.every(v => v) ? i : -1).filter(i => i >= 0);
+function removeRows(b, rows){
+  const keep = b.filter((_,i) => !rows.includes(i));
+  while (keep.length < H) keep.unshift(Array(W).fill(0));
+  return keep;
+}
+function pieceSVG(t, s = 14){
+  if (!PIECES[t]) return '';
+  const c = cellsOf(t, 0), xs = c.map(a=>a[0]), ys = c.map(a=>a[1]);
+  const mx = Math.min(...xs), my = Math.min(...ys);
+  const w = (Math.max(...xs)-mx+1)*s, h = (Math.max(...ys)-my+1)*s;
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${c.map(([x,y]) =>
+    `<rect x="${(x-mx)*s+1}" y="${(y-my)*s+1}" width="${s-2}" height="${s-2}" rx="2" fill="${COLORS[TID[t]]}"/>`).join('')}</svg>`;
+}
+function toast(msg, cls = ''){
+  const t = $('#toast'); t.textContent = msg; t.className = 'show ' + cls;
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.className = cls, 1900);
+}
+function showBanner(txt){
+  const b = $('#banner'); b.textContent = txt; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+}
+function shake(){ const w = $('#boardWrap'); w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake'); }
+function confetti(n = 80){
+  const cols = ['#ffc94a','#ff6a3d','#22d3ee','#22c55e','#c084fc','#f43f5e','#fff'];
+  for (let i = 0; i < n; i++){
+    const d = document.createElement('div'); d.className = 'confetti';
+    d.style.left = Math.random()*100 + 'vw'; d.style.background = cols[i % cols.length];
+    d.style.animationDuration = (2 + Math.random()*2.5) + 's'; d.style.animationDelay = Math.random()*0.8 + 's';
+    document.body.appendChild(d); setTimeout(() => d.remove(), 5500);
+  }
+}
+
+/* ========== 状態 ========== */
+function newState(settings){
+  return {
+    phase:'title', settings: settings || clone(DEFAULT_SETTINGS),
+    board: emptyBoard(), stock:0, carry:0, menu:[], deck:null, excluded:{}, wild:0, bonusW:0, delTokens:0,
+    stats:{draws:0,jokers:0,placed:0,lines:0,wasted:0}, undo:[], pending:null, pendingAce:null, delMode:null,
+    p1:null, tt:null, editFrom:null, editColor:8, startedAt:null, clearedAt:null
+  };
+}
+function load(){
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (!s || !s.board) return null;
+    const base = newState();
+    const m = Object.assign(base, s);
+    m.settings = Object.assign(clone(DEFAULT_SETTINGS), s.settings || {});
+    m.settings.deck = Object.assign(clone(DEFAULT_SETTINGS.deck), (s.settings||{}).deck || {});
+    // 旧バージョン（ブロック各4枚・エース/ジョーカー各2枚）の保存データは各1枚に移行
+    if ((s.settings||{}).deckV !== 2){
+      m.settings.deck = clone(DEFAULT_SETTINGS.deck); m.settings.deckV = 2;
+      if (m.phase === 'p2') m.deck = null;   // 起動時に新しい構成で山札を作り直す
+    }
+    if (m.wild > 0){ m.bonusW = (m.bonusW||0) + m.wild; if (m.deck) m.deck.W = (m.deck.W||0) + m.wild; m.wild = 0; }
+    return m;
+  } catch(e){ return null; }
+}
+let S = load() || newState();
+function save(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch(e){} }
+
+const ui = { title: true };
+let eng = null;     // Classic engine (phase1 / tetris time)
+let timer = null;   // placement timer
+let modalDepth = 0;
+
+/* ========== 通常テトリス エンジン ========== */
+class Classic {
+  constructor(mode, saved){
+    this.mode = mode;
+    if (saved) Object.assign(this, clone(saved));
+    else { this.board = emptyBoard(); this.score = 0; this.lines = 0; this.level = 1; this.bag = []; this.queue = []; this.cur = null; }
+    if (!this.elapsed) this.elapsed = 0;
+    this.over = false; this.paused = false; this.acc = 0; this.lockT = 0; this.lockMoves = 0; this.softing = false;
+    if (!this.cur) this.spawn();
+  }
+  serialize(){ return clone({board:this.board,score:this.score,lines:this.lines,level:this.level,bag:this.bag,queue:this.queue,cur:this.cur,elapsed:this.elapsed}); }
+  // 落下間隔(ms)。フェーズ1は経過時間でどんどん速くなる
+  interval(){
+    let iv = Math.max(70, 800 - (this.level-1)*70);
+    if (this.mode === 'p1' || this.mode === 'tt'){
+      const half = {off:0, normal:60000, fast:30000, hell:15000}[S.settings.p1Speed];
+      if (half) iv = Math.min(iv, 800 * Math.pow(0.5, this.elapsed / half));
+    }
+    return Math.max(40, iv);
+  }
+  speedMul(){ return 800 / this.interval(); }
+  fillQueue(){ while (this.queue.length < 3){ if (!this.bag.length) this.bag = shuffle(TYPES.slice()); this.queue.push(this.bag.pop()); } }
+  spawn(){
+    this.fillQueue(); const t = this.queue.shift(); this.fillQueue();
+    this.cur = {t, r:0, x: t === 'O' ? 4 : 3, y: t === 'I' ? -1 : 0};
+    this.lockT = 0; this.lockMoves = 0; this.acc = 0;
+    if (collide(this.board, this.cur, true)) this.gameOver();
+  }
+  get next(){ return this.queue[0]; }
+  active(){ return !this.over && !this.paused && this.cur; }
+  grounded(){ return collide(this.board, {...this.cur, y:this.cur.y+1}, true); }
+  resetLock(){ if (this.lockMoves < 15){ this.lockT = 0; this.lockMoves++; } }
+  move(dx){ if (!this.active()) return; const n = {...this.cur, x:this.cur.x+dx}; if (!collide(this.board, n, true)){ this.cur = n; this.resetLock(); } }
+  rotate(d){
+    if (!this.active()) return;
+    const r = (this.cur.r + d + 4) % 4;
+    const kicks = this.cur.t === 'I' ? [[0,0],[-1,0],[1,0],[-2,0],[2,0],[0,-1],[0,1]] : [[0,0],[-1,0],[1,0],[0,-1],[-1,-1],[1,-1],[0,1]];
+    for (const [kx,ky] of kicks){
+      const n = {...this.cur, r, x:this.cur.x+kx, y:this.cur.y+ky};
+      if (!collide(this.board, n, true)){ this.cur = n; this.resetLock(); return; }
+    }
+  }
+  soft(){ if (!this.active()) return; if (!this.grounded()){ this.cur.y++; this.score += 1; this.acc = 0; } }
+  hard(){ if (!this.active()) return; let d = 0; while (!this.grounded()){ this.cur.y++; d++; } this.score += 2*d; this.lock(); }
+  ghostY(){ let y = this.cur.y; while (!collide(this.board, {...this.cur, y:y+1}, true)) y++; return y; }
+  lock(){
+    const cs = absCells(this.cur), v = TID[this.cur.t];
+    cs.forEach(([x,y]) => { if (y >= 0) this.board[y][x] = v; });
+    if (cs.some(([,y]) => y < 0)){ this.cur = null; this.gameOver(); return; }
+    const full = fullRows(this.board);
+    if (full.length){
+      this.board = removeRows(this.board, full);
+      this.lines += full.length;
+      this.score += [0,100,300,500,800][full.length] * this.level;
+      this.level = 1 + Math.floor(this.lines / 10);
+    }
+    this.cur = null; this.spawn();
+    if (this.onLock) this.onLock(full.length);
+  }
+  gameOver(){ if (this.over) return; this.over = true; if (this.onOver) this.onOver(); }
+  tick(dt){
+    if (!this.active()) return;
+    this.elapsed += dt;
+    const iv = this.softing ? Math.min(35, this.interval()) : this.interval();
+    if (this.grounded()){ this.lockT += dt; if (this.lockT >= 500) this.lock(); }
+    else {
+      this.acc += dt;
+      while (this.acc >= iv && this.cur && !this.grounded()){ this.acc -= iv; this.cur.y++; if (this.softing) this.score++; }
+    }
+  }
+}
+
+/* ========== モーダル ========== */
+function modal({title='', html='', buttons=[{label:'OK', value:true, cls:'primary'}], cls='', onOpen} = {}){
+  return new Promise(res => {
+    const el = document.createElement('div'); el.className = 'modal-back';
+    el.innerHTML = `<div class="modal ${cls}">${title ? `<h2>${title}</h2>` : ''}<div class="mbody scroll">${html}</div>
+      <div class="mbtns">${buttons.map((b,i) => `<button class="btn ${b.cls||''}" data-mi="${i}">${b.label}</button>`).join('')}</div></div>`;
+    $('#modalRoot').appendChild(el); modalDepth++;
+    const close = v => { if (!el.isConnected) return; el.remove(); modalDepth--; res(v); };
+    el.querySelectorAll('[data-mi]').forEach(btn => btn.addEventListener('click', async () => {
+      const b = buttons[+btn.dataset.mi];
+      if (b.onClick){ const r = await b.onClick(el); if (r === false) return; close(r === undefined ? b.value : r); }
+      else close(b.value);
+    }));
+    if (onOpen) onOpen(el, close);
+  });
+}
+const alertM = (title, html, cls='') => modal({title, html, cls});
+const confirmM = (title, html, ok='OK', cls='primary') =>
+  modal({title, html, buttons:[{label:'キャンセル', value:false}, {label:ok, value:true, cls}]});
+
+function pickType(title, sub = ''){
+  return modal({
+    title, cls:'good',
+    html: `${sub ? `<p style="margin-bottom:10px;color:var(--sub)">${sub}</p>` : ''}<div class="typegrid">${TYPES.map(t =>
+      `<button class="tbtn" data-pt="${t}">${pieceSVG(t,16)}<span>${t}</span></button>`).join('')}</div>`,
+    buttons: [],
+    onOpen(el, close){ el.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => close(b.dataset.pt)); }
+  });
+}
+
+/* ---------- カード演出 ---------- */
+function cardFace(k){
+  const del = S.settings.delCount;
+  const f = {
+    X:['joker', `<div class="big">🃏</div><div class="nm">JOKER</div><div class="ds">ハズレ…ストック消滅</div>`],
+    A:['ace',   `<div class="big">A</div><div class="nm">エース</div><div class="ds">好きなブロックを選べる！</div>`],
+    W:['wild',  `<div class="big">★</div><div class="nm">オールマイティ</div><div class="ds">好きなブロックを選べる！<br>山札にずっと入る</div>`],
+    D:['del',   `<div class="big">✂</div><div class="nm">ブロック削除</div><div class="ds">盤面のブロックを<br>最大${del}個消せる</div>`],
+  }[k] || ['', `<div>${pieceSVG(k, 34)}</div><div class="nm">${k} ブロック</div>`];
+  return `<div class="card ${f[0]}">${f[1]}</div>`;
+}
+function makeBigCard(k, getLabel){
+  const el = document.createElement('div'); el.className = 'bigcard';
+  el.innerHTML = `<div class="inner"><div class="face cback"></div><div class="face front">${cardFace(k)}</div><div class="shine"></div></div>${getLabel ? `<div class="get">${getLabel}</div>` : ''}`;
+  el.style.left = (innerWidth - 200)/2 + 'px';
+  el.style.top = Math.max(70, (innerHeight - 280)/2 - 30) + 'px';
+  return el;
+}
+// 要素を rect の位置・大きさへ見た目上移動（transform）
+function placeAt(el, rect){
+  const bx = parseFloat(el.style.left), by = parseFloat(el.style.top);
+  el.style.transform = `translate(${rect.left - bx}px, ${rect.top - by}px) scale(${rect.width / 200}, ${rect.height / 280})`;
+}
+// タップか時間経過を待つ
+function tapOrWait(ms, target){
+  return new Promise(res => {
+    let done = false;
+    const fin = () => { if (done) return; done = true; target.removeEventListener('click', fin); res(); };
+    target.addEventListener('click', fin); setTimeout(fin, ms);
+  });
+}
+
+// 裏向きのカードを並べて1枚選ばせる。戻り値: {ov, card} / 'wild' / null（やめる）
+function openSpread(){
+  return new Promise(res => {
+    const n = Math.min(deckTotal(), 54);
+    const ov = document.createElement('div'); ov.className = 'spread';
+    const hand = S.wild ? `<div class="sp-hand"><span>手札</span><div class="hgroup">${Array.from({length:Math.min(S.wild,4)}, () =>
+      `<button class="mcard wild" data-w>★<small>万能</small></button>`).join('')}${S.wild > 1 ? `<span class="hcount">×${S.wild}</span>` : ''}</div><span>← タップで使う<br>（ストック不要）</span></div>` : '';
+    ov.innerHTML = `<div class="sp-head"><b>🃏 カードを1枚選んでください</b><small>山札 ${deckTotal()}枚${KINDS.some(k => S.excluded[k]) ? `（除外中 ${KINDS.reduce((a,k)=>a+(S.excluded[k]||0),0)}枚）` : ''} ・ ストック <em>${S.stock}</em> → <em>${S.stock - 1}</em></small></div>
+      <div class="sp-grid"></div>${hand}
+      <div class="sp-foot"><button class="btn" data-x>やめる<small>ストックは減りません</small></button></div>`;
+    document.body.appendChild(ov); modalDepth++;
+    const grid = ov.querySelector('.sp-grid');
+    // 画面に収まる列数・カードサイズを計算
+    const gw = grid.clientWidth, gh = grid.clientHeight, gap = 6;
+    let best = null;
+    for (let cols = 3; cols <= 12; cols++){
+      const rows = Math.ceil(n / cols);
+      let cw = (gw - gap*(cols-1)) / cols, ch = cw * 1.4;
+      if (rows*ch + gap*(rows-1) > gh){ ch = (gh - gap*(rows-1)) / rows; cw = ch / 1.4; }
+      cw = Math.min(cw, 90);
+      if (!best || cw > best.cw + 0.5) best = {cols, cw};
+    }
+    const cw = Math.max(20, Math.floor(best.cw)), ch = Math.floor(cw * 1.4);
+    grid.style.gridTemplateColumns = `repeat(${best.cols}, ${cw}px)`;
+    grid.innerHTML = Array.from({length:n}, (_, i) =>
+      `<div class="cback" data-c="${i}" style="--cw:${cw}px;width:${cw}px;height:${ch}px;transform:rotate(${(Math.random()*6-3).toFixed(1)}deg);animation-delay:${i*14}ms"></div>`).join('');
+    const close = () => { ov.remove(); modalDepth--; };
+    ov.addEventListener('click', e => {
+      if (grid.classList.contains('picked')) return;
+      if (e.target.closest('[data-x]')){ close(); res(null); return; }
+      if (e.target.closest('[data-w]')){ close(); res('wild'); return; }
+      const c = e.target.closest('[data-c]');
+      if (c){ grid.classList.add('picked'); ov.classList.add('picked'); c.style.visibility = 'hidden'; buzz(15); res({ov, card:c}); }
+    });
+  });
+}
+// 選んだカードを中央に持ってきて表に返す
+async function flipReveal(pick, k){
+  const big = makeBigCard(k);
+  placeAt(big, pick.card.getBoundingClientRect());
+  pick.ov.appendChild(big);
+  await wait(30);
+  big.style.transition = 'transform .35s ease-out'; big.style.transform = 'none';
+  await wait(380);
+  big.classList.add('flipped'); buzz(k === 'X' ? [250] : 25);
+  if (k === 'X') shake();
+  await wait(560);
+  const msg = document.createElement('div'); msg.className = 'sp-msg';
+  msg.textContent = k === 'X' ? 'タップで閉じる' : (k === 'A' || k === 'W') ? 'タップしてブロックを選ぶ' : 'タップで配置へ（すぐにタイマー開始）';
+  pick.ov.appendChild(msg);
+  await tapOrWait(k === 'X' || k === 'A' || k === 'W' ? 1600 : 1100, pick.ov);
+  pick.ov.remove(); modalDepth--;
+}
+// ボーナスカード獲得演出：表向きで登場 → 手札へ飛んでいく
+async function gainCard(kind){
+  const dim = document.createElement('div'); dim.className = 'dim';
+  const big = makeBigCard(kind, 'GET!');
+  document.body.append(dim, big); modalDepth++;
+  big.style.transform = 'translateY(60vh) scale(.4)';
+  await wait(30);
+  big.style.transition = 'transform .45s cubic-bezier(.2,1.3,.5,1)'; big.style.transform = 'none';
+  await wait(420);
+  big.classList.add('flipped'); confetti(50); buzz([60,40,120]);
+  await wait(700);
+  await tapOrWait(1500, dim);
+  // 手札に追加（新しいカードは隠しておき、飛んできたら表示）
+  if (kind === 'W'){ S.bonusW = (S.bonusW||0) + 1; S.deck.W = (S.deck.W||0) + 1; } else S.delTokens++;
+  save(); S._incoming = kind; render(); delete S._incoming;
+  const target = kind === 'W' ? document.querySelector('#hDeck') : document.querySelector('.mcard.incoming');
+  if (target){
+    big.style.transition = 'transform .5s cubic-bezier(.5,0,.7,1)';
+    placeAt(big, target.getBoundingClientRect());
+    dim.style.transition = 'opacity .5s'; dim.style.opacity = 0;
+    await wait(520);
+    target.classList.remove('incoming'); target.classList.add(kind === 'W' ? 'pulse' : 'newc');
+  }
+  big.remove(); dim.remove(); modalDepth--;
+  toast(kind === 'W' ? `★ オールマイティを山札に追加！（山札に${S.bonusW}枚・ゲーム中ずっと）` : '✂ ブロック削除カードを手札に追加！', 'good');
+}
+
+/* ========== 山札 ========== */
+const deckTotal = () => KINDS.reduce((a,k) => a + (S.deck[k]||0), 0);
+const baseCount = k => k === 'W' ? (S.bonusW||0) : (S.settings.deck[k]||0);
+function freshDeck(){
+  const d = {}; KINDS.forEach(k => d[k] = Math.max(0, baseCount(k) - (S.excluded[k]||0)));
+  if (KINDS.every(k => !d[k])){ S.excluded = {}; KINDS.forEach(k => d[k] = baseCount(k)); }
+  if (KINDS.every(k => !d[k])) d.T = 1;
+  return d;
+}
+// 引いたカードを山札に戻す（ジョーカー・時間切れなど、ブロックを置けなかったとき）
+function returnOut(){
+  if (!S.outCard) return;
+  S.deck[S.outCard] = (S.deck[S.outCard]||0) + 1; S.outCard = null;
+}
+// ブロックを置いた / ジョーカーを引いた → 引いたカードも除外したカードも全部山札に戻してシャッフル
+function reshuffleAll(){
+  const hadExcluded = KINDS.some(k => S.excluded[k]);
+  S.outCard = null; S.excluded = {}; S.deck = freshDeck();
+  return hadExcluded;
+}
+function randomKind(){
+  let r = Math.random() * deckTotal();
+  for (const k of KINDS){ r -= S.deck[k]||0; if (r < 0) return k; }
+  return KINDS.find(k => S.deck[k] > 0);
+}
+
+/* ========== Undo ========== */
+function snap(){ return JSON.stringify({board:S.board,stock:S.stock,carry:S.carry,menu:S.menu,deck:S.deck,excluded:S.excluded,outCard:S.outCard,wild:S.wild,bonusW:S.bonusW,delTokens:S.delTokens,stats:S.stats}); }
+function pushUndo(label){ S.undo.push({label, data:snap()}); if (S.undo.length > 10) S.undo.shift(); }
+async function doUndo(){
+  if (!S.undo.length){ toast('戻せる操作がありません'); return; }
+  const u = S.undo[S.undo.length-1];
+  const ok = await confirmM('↩ 1手戻す', `<div class="bigmsg">「${esc(u.label)}」<br>を取り消しますか？</div>`, '取り消す');
+  if (!ok) return;
+  S.undo.pop(); Object.assign(S, JSON.parse(u.data));
+  S.pending = null; S.pendingAce = null; S.delMode = null; timer = null;
+  save(); render(); toast('取り消しました');
+}
+
+/* ========== フェーズ遷移 ========== */
+function hookEng(){
+  eng.onLock = n => {
+    S[eng.mode] = eng.serialize(); save(); renderHud();
+    if (n) showBanner(['','SINGLE','DOUBLE','TRIPLE','TETRIS!!'][n]);
+  };
+  eng.onOver = () => { if (eng.mode === 'p1') p1Over(); else ttEnd(true); };
+}
+function startP1(){
+  S.phase = 'p1'; S.board = emptyBoard();
+  eng = new Classic('p1'); hookEng(); S.p1 = eng.serialize(); ui.title = false; save(); render();
+}
+async function p1Over(){
+  S.lastP1 = {score: eng.score, lines: eng.lines, best: recordBest('p1', eng.score)};
+  S.board = clone(eng.board); S.p1 = null; S.phase = 'p1over'; save();
+  buzz([120,60,120]); showBanner('GAME OVER'); shake();
+  await wait(900); eng = null; render(); p1OverPrompt();
+}
+async function p1OverPrompt(){
+  const r = await modal({
+    title:'GAME OVER！', cls:'good',
+    html:`${S.lastP1 ? `<div class="scorebox"><small>SCORE</small><b>${S.lastP1.score.toLocaleString()}</b><span>${S.lastP1.best ? '🏆 ベスト更新！' : `ベスト ${BEST.p1.toLocaleString()}`}・${S.lastP1.lines}ライン</span></div>` : ''}
+      <div class="bigmsg">この盤面が<br>大食いテトリスの<br>スタート盤面になります🍺</div>`,
+    buttons:[{label:'🔁 やり直す', value:'retry'}, {label:'✏ 微調整', value:'edit'}, {label:'▶ 開始', value:'go', cls:'primary'}]
+  });
+  if (r === 'retry') startP1(); else if (r === 'edit') openEditor('new'); else startP2();
+}
+function startP2(){
+  const keep = {settings:S.settings, board:S.board};
+  S = newState(keep.settings); S.board = keep.board;
+  S.phase = 'p2'; S.deck = freshDeck(); S.startedAt = Date.now(); fitBoard();
+  ui.title = false; save(); render();
+  showBanner('大食いテトリス 開始！');
+  toast('料理を完食・ドリンクを飲み切ったら「飲食を登録」！', 'good');
+}
+function openEditor(from){
+  if (from === 'p2') pushUndo('盤面編集');
+  S.editFrom = from; S.phase = 'edit'; ui.title = false; save(); render();
+}
+async function editorDone(){
+  const full = fullRows(S.board);
+  if (full.length){ await alertM('揃っている段があります', `<div class="bigmsg">${full.length}段が全部埋まっています。<br>どこか1マス空けてください。</div>`, 'ng'); return; }
+  if (S.editFrom === 'p2'){ S.phase = 'p2'; fitBoard(); save(); render(); }
+  else startP2();
+}
+function randomBoard(){
+  const b = emptyBoard();
+  for (let x = 0; x < W; x++){
+    const h = 9 + Math.floor(Math.random()*11);
+    for (let y = H-h; y < H; y++) if (Math.random() < 0.82) b[y][x] = 1 + Math.floor(Math.random()*7);
+  }
+  for (let y = 0; y < H; y++) if (b[y].every(v => v)) b[y][Math.floor(Math.random()*W)] = 0;
+  return b;
+}
+
+/* ========== フェーズ2：飲食登録 ========== */
+function addMenu(type, name, qty){
+  name = name.trim();
+  if (!name){ toast('メニュー名を入れてください', 'ng'); buzz(80); return false; }
+  pushUndo(`${name} を登録`);
+  let gain = 1;
+  if (type === 'pair'){ const tot = S.carry + qty; gain = Math.floor(tot/2); S.carry = tot % 2; }
+  S.stock += gain;
+  S.menu.push({type, name, qty: type === 'pair' ? qty : 1, gain, t: Date.now()});
+  save(); render(); buzz(30);
+  if (gain) toast(`${TYPE_ICON[type]} ${name}　ストック +${gain}！`, 'good');
+  else toast(`${TYPE_ICON[type]} ${name}　あと1個で +1`, 'good');
+  return true;
+}
+// 同じメニューをまとめる（種類＋名前）
+const menuKey = (type, name) => type + ':' + norm(name);
+function menuGroups(){
+  const g = new Map();
+  S.menu.forEach(m => {
+    const k = menuKey(m.type, m.name);
+    const e = g.get(k) || {type:m.type, name:m.name, count:0, last:0};
+    e.count += m.type === 'pair' ? m.qty : 1; e.last = Math.max(e.last, m.t);
+    g.set(k, e);
+  });
+  return [...g.values()].sort((a,b) => b.last - a.last);
+}
+// 1つ減らす（登録ミスの訂正用）。ストックも戻す
+function decMenu(type, name){
+  const key = menuKey(type, name);
+  const i = S.menu.map(m => menuKey(m.type, m.name)).lastIndexOf(key);
+  if (i < 0) return false;
+  let dStock = 1, carry = S.carry;
+  if (type === 'pair'){ if (S.carry > 0){ carry = S.carry - 1; dStock = 0; } else { carry = 1; } }
+  if (S.stock < dStock){ toast('そのストックはもう使ったので減らせません（↩1手戻すを使ってね）', 'ng'); buzz(80); return false; }
+  pushUndo(`${name} を1つ減らす`);
+  S.stock -= dStock; S.carry = carry;
+  const m = S.menu[i];
+  if (type === 'pair' && m.qty > 1) m.qty--; else S.menu.splice(i, 1);
+  save(); render(); buzz(15);
+  toast(`${TYPE_ICON[type]} ${name}　-1${dStock ? '（ストック -1）' : ''}`);
+  return true;
+}
+function openMenuInput(){
+  let type = 'food', qty = 2;
+  const chipsHtml = () => PRESETS[type].map(n => `<button class="chip" data-n="${esc(n)}">${esc(n)}</button>`).join('');
+  const histHtml = () => {
+    const gs = menuGroups();
+    if (!gs.length) return '<p class="empty">まだ登録はありません。上で入力して「完食・登録」！</p>';
+    return gs.map(g => `<div class="li hist" data-type="${g.type}" data-name="${esc(g.name)}">
+        <span class="ic">${TYPE_ICON[g.type]}</span><span class="nm">${esc(g.name)}</span>
+        <button class="pm" data-d="-1" aria-label="1つ減らす">−</button>
+        <b class="cnt">${g.count}<small>${g.type === 'drink' ? '杯' : g.type === 'pair' ? '個' : '皿'}</small></b>
+        <button class="pm plus" data-d="1" aria-label="もう1つ登録">＋</button></div>`).join('');
+  };
+  return modal({
+    title:'🍽 飲食を登録', cls:'tall',
+    html:`<div class="seg" id="mType">
+        <button data-t="food" class="on">🍽 料理<small>完食で+1</small></button>
+        <button data-t="drink">🍺 ドリンク<small>飲み切りで+1</small></button>
+        <button data-t="pair">🍢 串・寿司等<small>2個で+1</small></button></div>
+      <input id="mName" class="tinput" placeholder="メニュー名（例：唐揚げ）" autocomplete="off" enterkeyhint="done">
+      <div class="qty" id="mQty" hidden><button data-q="-1">−</button><b id="mQtyV">2</b><span>個（本・貫）</span><button data-q="1">＋</button>
+        <small id="mCarry"></small></div>
+      <div class="chips" id="mChips"></div>
+      <div class="histhead">📋 注文履歴 <small>同じものを完食したら「＋」でOK</small></div>
+      <div class="list" id="mHist"></div>`,
+    buttons:[{label:'閉じる', value:null}, {label:'✔ 完食・登録', value:'ok', cls:'primary', onClick: el => {
+      const inp = el.querySelector('#mName');
+      if (!addMenu(type, inp.value, qty)) return false;
+      inp.value = ''; el.querySelector('#mHist').innerHTML = histHtml();
+      return false;   // 続けて登録できるよう開いたまま
+    }}],
+    onOpen(el){
+      const upd = () => {
+        el.querySelectorAll('#mType button').forEach(b => b.classList.toggle('on', b.dataset.t === type));
+        el.querySelector('#mQty').hidden = type !== 'pair';
+        el.querySelector('#mQtyV').textContent = qty;
+        el.querySelector('#mCarry').textContent = `持ち越し中: ${S.carry}個 → 登録後 +${Math.floor((S.carry+qty)/2)} ストック`;
+        el.querySelector('#mChips').innerHTML = chipsHtml();
+        el.querySelector('#mHist').innerHTML = histHtml();
+      };
+      el.querySelector('#mType').onclick = e => { const b = e.target.closest('[data-t]'); if (b){ type = b.dataset.t; upd(); } };
+      el.querySelector('#mQty').onclick = e => { const b = e.target.closest('[data-q]'); if (b){ qty = Math.max(1, Math.min(20, qty + +b.dataset.q)); upd(); } };
+      el.querySelector('#mChips').onclick = e => { const b = e.target.closest('[data-n]'); if (b) el.querySelector('#mName').value = b.dataset.n; };
+      el.querySelector('#mHist').onclick = e => {
+        const b = e.target.closest('[data-d]'); if (!b) return;
+        const row = b.closest('.hist'), t = row.dataset.type, n = row.dataset.name;
+        if (+b.dataset.d > 0) addMenu(t, n, 1); else decMenu(t, n);
+        upd();
+      };
+      el.querySelector('#mName').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+      upd();
+    }
+  });
+}
+function openHistory(){
+  const f = S.menu.filter(m => m.type === 'food').length, d = S.menu.filter(m => m.type === 'drink').length;
+  const p = S.menu.filter(m => m.type === 'pair').reduce((a,m) => a + m.qty, 0);
+  const t = ts => new Date(ts).toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'});
+  return alertM('📋 注文履歴', `<div class="sum"><div><b>${f}</b><small>料理（品）</small></div><div><b>${d}</b><small>ドリンク（杯）</small></div><div><b>${p}</b><small>串・寿司等（個）</small></div></div>
+    <div class="list">${S.menu.slice().reverse().map(m => `<div class="li"><span class="ic">${TYPE_ICON[m.type]}</span><span class="nm">${esc(m.name)}${m.type==='pair'?` ×${m.qty}`:''}</span><span class="gn">${m.type==='pair' ? '' : '+1'}</span><span class="tm">${t(m.t)}</span></div>`).join('') || '<p style="color:var(--sub)">まだ何も登録されていません</p>'}</div>`);
+}
+
+/* ========== フェーズ2：カード ========== */
+async function drawCard(){
+  if (S.pending || S.delMode) return;
+  if (S.stock < 1){ toast('ストックがありません！飲んで食べよう🍺', 'ng'); buzz(80); return; }
+  if (deckTotal() === 0){ S.deck = freshDeck(); toast('山札を補充しました'); }
+  const pick = await openSpread();
+  if (!pick) return;
+  if (pick === 'wild') return useWild();
+  pushUndo('カードを引く');
+  S.stock--; S.stats.draws++;
+  const k = randomKind(); S.deck[k]--; S.outCard = k;
+  if (k === 'A' || k === 'W') S.pendingAce = k === 'A' ? 'ace' : 'wild';
+  save(); render();
+  await flipReveal(pick, k);
+  if (k === 'X'){
+    S.stats.jokers++; const back = reshuffleAll(); save(); buzz([300]); shake();
+    await alertM('🃏 ジョーカー！', `<div class="bigmsg">ハズレ！<br>このストックは消滅…</div><p style="text-align:center;color:var(--sub)">${back ? '除外したカードも含めて' : ''}山札を9枚に戻してシャッフルしました</p>`, 'ng');
+    render(); return;
+  }
+  if (k === 'A' || k === 'W') return acePick();
+  startPlacement(k, 'card');
+}
+async function acePick(){
+  const src = S.pendingAce;
+  const t = await pickType(src === 'wild' ? '★ オールマイティ' : '🂡 エース！', '好きなブロックを選んでください（選んだ瞬間タイマー開始）');
+  S.pendingAce = null; startPlacement(t, src);
+}
+async function useWild(){
+  if (S.pending || S.wild < 1) return;
+  pushUndo('オールマイティ使用');
+  S.wild--; S.pendingAce = 'wild'; save(); render(); acePick();
+}
+async function excludeCard(){
+  if (S.pending || S.delMode) return;
+  if (S.stock < 1){ toast('ストックがありません', 'ng'); buzz(80); return; }
+  if (deckTotal() === 0) S.deck = freshDeck();
+  if (deckTotal() <= 1){ toast('最後の1枚は除外できません', 'ng'); buzz(80); return; }
+  // ストックの数まで（ただし山札は最低1枚残す）複数選択できる
+  const max = Math.min(S.stock, deckTotal() - 1);
+  const sel = {};
+  const total = () => KINDS.reduce((a,k) => a + (sel[k]||0), 0);
+  const icon = k => kindIcon(k);
+  const picked = await modal({
+    title:'✂ カード除外',
+    html:`<p style="color:var(--sub);margin-bottom:10px">山札から不要なカードを抜きます。<b style="color:var(--gold)">1枚につきストック1</b>、最大${max}枚まで選べます。抜いたカードは次にブロックを置くかジョーカーを引いたら山札に戻ります。</p>
+      <div class="typegrid" id="exGrid"></div><div class="hint" id="exInfo" style="margin-top:10px"></div>`,
+    buttons:[{label:'キャンセル', value:null}, {label:'除外する', value:'ok', cls:'primary', onClick: () => total() ? 'ok' : false}],
+    onOpen(el){
+      const grid = el.querySelector('#exGrid'), okBtn = el.querySelectorAll('[data-mi]')[1];
+      const upd = () => {
+        const n = total();
+        grid.innerHTML = KINDS.filter(k => k !== 'W' || S.bonusW).map(k => {
+          const left = (S.deck[k]||0) - (sel[k]||0);
+          return `<button class="tbtn ${sel[k] ? 'exon' : ''}" data-pt="${k}" ${S.deck[k] ? '' : 'disabled'}>${sel[k] ? `<b class="exbadge">✂${S.deck[k] > 1 ? sel[k] : ''}</b>` : ''}${icon(k)}<span>${KIND_LABEL[k]}</span><small>残り${left}</small></button>`;
+        }).join('');
+        el.querySelector('#exInfo').textContent = n ? `${n}枚選択中 → ストック ${S.stock} → ${S.stock - n}` : 'タップで選択／もう一度タップで解除';
+        okBtn.innerHTML = n ? `✂ ${n}枚除外<small>ストック -${n}</small>` : '除外する';
+        okBtn.disabled = !n;
+      };
+      grid.onclick = e => {
+        const b = e.target.closest('[data-pt]'); if (!b) return;
+        const k = b.dataset.pt, cur = sel[k]||0;
+        // 同じ種類が複数枚あるときはタップごとに 1枚,2枚…と増え、上限で0に戻る
+        if (cur < (S.deck[k]||0) && total() < max) sel[k] = cur + 1;
+        else if (cur > 0) sel[k] = 0;
+        else { toast(max < S.stock ? '山札は最低1枚残す必要があります' : `ストックが足りません（最大${max}枚）`, 'ng'); buzz(60); return; }
+        buzz(10); upd();
+      };
+      upd();
+    }
+  });
+  if (picked !== 'ok') return;
+  const n = total();
+  if (!n || n > S.stock || deckTotal() - n < 1) return;
+  const names = KINDS.filter(k => sel[k]).map(k => KIND_LABEL[k] + (sel[k] > 1 ? `×${sel[k]}` : ''));
+  pushUndo(`${names.join('・')} を除外`);
+  KINDS.forEach(k => { if (sel[k]){ S.deck[k] -= sel[k]; S.excluded[k] = (S.excluded[k]||0) + sel[k]; } });
+  S.stock -= n;
+  save(); render(); toast(`✂ ${names.join('・')} を除外（ストック -${n}）`);
+}
+function openDeck(){
+  return modal({
+    title:'🃏 山札', html:`<p style="color:var(--sub)">残り ${deckTotal()} 枚（ストック1で1枚引く）</p><div class="typegrid" style="margin-top:8px">${KINDS.filter(k => k !== 'W' || S.bonusW).map(k =>
+      `<div class="tbtn">${kindIcon(k)}<span>${KIND_LABEL[k]} ×${S.deck[k]||0}</span><small>除外 ${S.excluded[k]||0}</small></div>`).join('')}</div>`,
+    buttons:[{label:'山札をリセット', value:'reset'}, {label:'閉じる', value:null, cls:'primary'}]
+  }).then(async r => {
+    if (r === 'reset' && await confirmM('山札リセット', '<div class="bigmsg">除外を取り消し、設定の構成で<br>山札を作り直しますか？</div>', 'リセット')){
+      pushUndo('山札リセット'); S.excluded = {}; S.deck = freshDeck(); save(); render(); toast('山札をリセットしました');
+    }
+  });
+}
+
+/* ========== フェーズ2：配置 ========== */
+function findSpawn(t){
+  const xs = [3,4,2,5,1,6,0,7,-1,8,9];
+  for (let y = 0; y < S.board.length; y++) for (const x of xs){
+    const p = {t, r:0, x, y};
+    if (inBounds(p) && !collide(S.board, p)) return p;
+  }
+  return null;
+}
+function startPlacement(t, src){
+  fitBoard();
+  let p = findSpawn(t);
+  if (!p){ for (let i = 0; i < HEADROOM; i++) S.board.unshift(Array(W).fill(0)); p = findSpawn(t); }
+  S.pending = {...p, src}; save(); startTimer(); render(); buzz(20);
+}
+function startTimer(){ const s = +S.settings.timer; timer = s > 0 ? {left: s*1000, total: s*1000, last: performance.now()} : null; }
+function tickTimer(now){
+  if (!timer || !S.pending){ $('#cd').hidden = true; return; }
+  const dt = now - timer.last; timer.last = now;
+  if (modalDepth === 0) timer.left -= dt;
+  const cd = $('#cd'); cd.hidden = false;
+  cd.textContent = Math.max(0, timer.left/1000).toFixed(1);
+  cd.classList.toggle('danger', timer.left < 1000);
+  const bar = $('#tbar'); if (bar) bar.style.transform = `scaleX(${Math.max(0, timer.left/timer.total)})`;
+  if (timer.left <= 0){ timer = null; placeConfirm(true); }
+}
+const ruleClassic = () => S.settings.rule === 'classic';
+const ruleGravity = () => S.settings.rule !== 'float';
+function landing(p){ let q = {...p}; while (!collide(S.board, {...q, y:q.y+1})) q.y++; return q; }
+function movePending(dx, dy){
+  const p = S.pending; if (!p) return;
+  const n = {...p, x:p.x+dx, y:p.y+dy};
+  if (!inBounds(n)) return;
+  if (ruleClassic() && (dy < 0 || collide(S.board, n))) return;
+  S.pending = n;
+}
+function rotatePending(d){
+  const p = S.pending; if (!p) return;
+  const r = (p.r + d + 4) % 4;
+  const kicks = [[0,0],[-1,0],[1,0],[0,-1],[0,1],[-2,0],[2,0],[-1,-1],[1,-1]];
+  const cands = kicks.map(([kx,ky]) => ({...p, r, x:p.x+kx, y:p.y+ky})).filter(inBounds);
+  const good = cands.find(n => !collide(S.board, n));
+  if (good){ S.pending = good; return; }
+  if (!ruleClassic() && cands.length) S.pending = cands[0];
+}
+function moveToCell(col, row){
+  const p = S.pending; if (!p) return;
+  const c = cellsOf(p.t, p.r);
+  const cx = c.reduce((a,b) => a+b[0], 0)/4, cy = c.reduce((a,b) => a+b[1], 0)/4;
+  const base = {...p, x: Math.round(col - cx), y: Math.round(row - cy)};
+  const offs = [];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) offs.push([dx,dy]);
+  offs.sort((a,b) => (a[0]*a[0]+a[1]*a[1]) - (b[0]*b[0]+b[1]*b[1]));
+  let fallback = null;
+  for (const [dx,dy] of offs){
+    const n = {...base, x:base.x+dx, y:base.y+dy};
+    if (!inBounds(n)) continue;
+    if (!fallback) fallback = n;
+    if (!collide(S.board, n)){ S.pending = n; return; }
+  }
+  if (fallback) S.pending = fallback;
+}
+function placeConfirm(auto){
+  const p = S.pending; if (!p) return;
+  let q, stacked = false;
+  if (collide(S.board, p)){
+    if (!auto){ toast('そこには置けません（ブロックと重なっています）', 'ng'); buzz(80); return; }
+    // 時間切れで重なっていた → その列の一番上に積む（上限なし）
+    fitBoard();
+    q = {...p, y: 0};
+    while (collide(S.board, q)) S.board.unshift(Array(W).fill(0));
+    q = landing(q); stacked = true;
+  } else q = ruleGravity() ? landing(p) : p;
+  absCells(q).forEach(([x,y]) => S.board[y][x] = TID[q.t]);
+  S.pending = null; timer = null; S.stats.placed++;
+  const returned = reshuffleAll();
+  const full = fullRows(S.board);
+  const win = full.includes(S.board.length - 1);
+  if (full.length){ S.board = removeRows(S.board, full); S.stats.lines += full.length; }
+  fitBoard();
+  save(); render(); buzz(stacked ? [150,60,150] : 30);
+  if (stacked){ shake(); toast('⏰ 時間切れ → 一番上に積み上げ！', 'ng'); }
+  else if (auto) toast('⏰ 時間切れ → その位置に配置');
+  else if (returned) toast('🔄 除外したカードも山札に戻してシャッフル');
+  if (win) return gameClear();
+  if (full.length) showBanner(`${full.length} LINE${full.length>1?'S':''}！`);
+}
+async function gameClear(){
+  S.phase = 'clear'; S.clearedAt = Date.now(); save(); render();
+  buzz([100,50,100,50,300]); confetti(120); showBanner('GAME CLEAR!!');
+  await wait(1200); showResult();
+}
+function showResult(){
+  const f = S.menu.filter(m => m.type === 'food').length, d = S.menu.filter(m => m.type === 'drink').length;
+  const p = S.menu.filter(m => m.type === 'pair').reduce((a,m) => a + m.qty, 0);
+  const mins = S.startedAt ? Math.round(((S.clearedAt||Date.now()) - S.startedAt)/60000) : 0;
+  return modal({ title:'🎉 GAME CLEAR 🎉', cls:'good',
+    html:`<div class="bigmsg">一番下の段を消しました！<br>ごちそうさまでした🍻</div>
+      <div class="sum"><div><b>${f}</b><small>料理（品）</small></div><div><b>${d}</b><small>ドリンク（杯）</small></div><div><b>${p}</b><small>串・寿司等</small></div>
+      <div><b>${S.stats.draws}</b><small>引いたカード</small></div><div><b>${S.stats.jokers}</b><small>ジョーカー</small></div><div><b>${mins}</b><small>経過（分）</small></div></div>`,
+    buttons:[{label:'盤面を見る', value:null}, {label:'🔄 新しいゲーム', value:'new', cls:'primary'}]
+  }).then(r => { if (r === 'new') ACTIONS.newGame(); });
+}
+
+/* ========== テトリスタイム ========== */
+async function startTT(){
+  if (S.pending || S.delMode) return;
+  const cost = +S.settings.ttCost||0;
+  if (S.stock < cost){ toast(`ストックが${cost}必要です`, 'ng'); buzz(80); return; }
+  const ok = await confirmM('⚡ テトリスタイム', `<div class="bigmsg">通常テトリスで<br><b style="color:var(--gold)">${S.settings.ttTarget}点</b> を目指そう！</div>
+    <p style="text-align:center;color:var(--sub)">ストック ${cost} 消費。<br>達成すると「オールマイティ（山札に追加）」か<br>「ブロック${S.settings.delCount}個削除」をゲット。</p>`, '挑戦する！');
+  if (!ok) return;
+  pushUndo('テトリスタイム');
+  S.stock -= cost; S.phase = 'tt'; ttReached = false; eng = new Classic('tt'); hookEng(); S.tt = eng.serialize(); save(); render();
+  showBanner('TETRIS TIME!');
+}
+async function ttEnd(byGameOver){
+  if (!eng) return;
+  const sc = eng.score; eng.over = true;
+  const newBest = recordBest('tt', sc);
+  if (byGameOver){ showBanner('FINISH'); await wait(800); }
+  eng = null; S.tt = null; S.phase = 'p2'; save(); render();
+  if (sc >= S.settings.ttTarget){
+    confetti(60);
+    const b = await modal({title:'🎁 ボーナス獲得！', cls:'good',
+      html:`<div class="scorebox"><small>SCORE</small><b>${sc.toLocaleString()}</b><span>${newBest ? '🏆 ベスト更新！' : `ベスト ${BEST.tt.toLocaleString()}`}</span></div><div class="bigmsg">欲しいカードを1枚選んでください</div>
+        <div class="cardpick"><button data-k="W">${cardFace('W')}</button><button data-k="D">${cardFace('D')}</button></div>`,
+      buttons:[], onOpen(el, close){ el.querySelectorAll('[data-k]').forEach(x => x.onclick = () => close(x.dataset.k)); }});
+    await gainCard(b);
+  } else {
+    alertM('残念…', `<div class="scorebox"><small>SCORE</small><b>${sc.toLocaleString()}</b><span>目標 ${S.settings.ttTarget.toLocaleString()} 点まであと ${(S.settings.ttTarget - sc).toLocaleString()}</span></div>`);
+  }
+}
+
+/* ========== ブロック削除ボーナス ========== */
+function delToggle(col, row){
+  if (!S.board[row][col]) return;
+  const sel = S.delMode.sel, i = sel.findIndex(([x,y]) => x === col && y === row);
+  if (i >= 0) sel.splice(i, 1);
+  else if (sel.length < S.settings.delCount) sel.push([col,row]);
+  else { toast(`最大${S.settings.delCount}個までです`, 'ng'); return; }
+  renderControls();
+}
+
+/* ========== 設定 / メニュー / 遊び方 ========== */
+async function openSettings(){
+  const st = S.settings;
+  const opt = (v, cur, label) => `<option value="${v}" ${String(cur)===String(v)?'selected':''}>${label}</option>`;
+  const r = await modal({ title:'⚙ 設定', cls:'tall',
+    html:`<label class="f">配置タイマー<select id="sTimer">${[0,3,5,10].map(v => opt(v, st.timer, v ? v+'秒' : 'なし')).join('')}</select></label>
+      <label class="f">配置ルール<select id="sRule">${opt('free', st.rule, '自由配置＋落下')}${opt('float', st.rule, '自由配置（その場固定）')}${opt('classic', st.rule, '上から落とす（本家風）')}</select></label>
+      <label class="f">盤面づくりの加速<select id="sP1Speed">${opt('off', st.p1Speed, 'なし')}${opt('normal', st.p1Speed, '普通（1分で2倍速）')}${opt('fast', st.p1Speed, '速い（30秒で2倍速）')}${opt('hell', st.p1Speed, '地獄（15秒で2倍速）')}</select></label>
+      <label class="f">テトリスタイム目標点<input id="sTarget" type="number" inputmode="numeric" min="100" step="100" value="${st.ttTarget}"></label>
+      <label class="f">テトリスタイム消費ストック<input id="sCost" type="number" inputmode="numeric" min="0" max="10" value="${st.ttCost}"></label>
+      <label class="f">削除ボーナスのブロック数<input id="sDel" type="number" inputmode="numeric" min="1" max="20" value="${st.delCount}"></label>
+      <div style="margin-top:12px;font-weight:800">山札の構成（枚数）<br><small style="color:var(--sub);font-weight:600">※変更は「山札をリセット」か新しいゲームで反映</small></div>
+      <div class="deckgrid">${KINDS.filter(k => k !== 'W').map(k => `<label>${PIECES[k] ? pieceSVG(k,10) : k==='A'?'🂡':'🃏'} ${KIND_LABEL[k]}<input type="number" inputmode="numeric" min="0" max="20" data-dk="${k}" value="${st.deck[k]}"></label>`).join('')}</div>`,
+    buttons:[{label:'キャンセル', value:null}, {label:'保存', value:'ok', cls:'primary', onClick: el => {
+      const n = (id, def, lo, hi) => { const v = parseInt(el.querySelector(id).value, 10); return isNaN(v) ? def : Math.max(lo, Math.min(hi, v)); };
+      st.timer = +el.querySelector('#sTimer').value; st.rule = el.querySelector('#sRule').value; st.p1Speed = el.querySelector('#sP1Speed').value;
+      st.ttTarget = n('#sTarget', 2000, 100, 99999); st.ttCost = n('#sCost', 1, 0, 10); st.delCount = n('#sDel', 4, 1, 20);
+      el.querySelectorAll('[data-dk]').forEach(i => { const v = parseInt(i.value, 10); st.deck[i.dataset.dk] = isNaN(v) ? 0 : Math.max(0, Math.min(20, v)); });
+    }}]
+  });
+  if (r){ save(); render(); toast('設定を保存しました'); }
+}
+function openHowto(){
+  return alertM('❓ 遊び方', `<div class="howto">
+    <h3>① 盤面づくり（フェーズ1）</h3><p>普通にテトリス。ただし時間が経つほど落下がどんどん速くなる（設定で調整可）。ゲームオーバーになった瞬間の盤面がそのまま本番のスタート盤面に。エディタで微調整もOK。</p>
+    <h3>② 飲み食いしてストックを稼ぐ</h3><ul><li>料理を完食 / ドリンクを飲み切る → ストック+1</li><li>串・寿司・おでんは2個で+1（端数は持ち越し）</li><li>同じメニューのおかわりもOK。注文履歴の「＋」で一発登録、押し間違いは「−」で戻せる</li></ul>
+    <h3>③ カードを引いてブロックを置く</h3><ul><li>山札は I・J・L・O・S・T・Z・エース・ジョーカーの<b>各1枚（計9枚）</b>。ブロックを置いたら、引いたカードは山札に戻してシャッフル</li><li>ストック1で裏向きのカードから1枚選んでめくる</li><li>引いた瞬間から<b>3秒以内</b>に位置と向きを決める（盤面タップ・ドラッグで移動もできる）</li><li>エース・★オールマイティ＝好きなブロック、ジョーカー＝ハズレ</li><li>ストック1で山札から不要なカードを除外できる。除外したカードも、ブロックを1回置いたら山札に戻る</li><li>ジョーカーを引いたときも、除外したカードを含めて全部山札に戻る</li><li><b>上に限界はなし</b>。時間切れで置けない位置だったら、その列の一番上に積み上がる（20段を超えると盤面が自動で縮んで全体が見える）</li></ul>
+    <h3>④ 勝利条件</h3><p><b>一番下の段（金色の枠）</b>を消したら GAME CLEAR！</p>
+    <h3>⚡ テトリスタイム</h3><p>ストックを払って通常テトリスに挑戦（だんだん速くなる）。目標点を超えると「🎁 報酬獲得」ボタンが出て、押せば終了。続けてハイスコアを狙ってもOK。報酬は「★オールマイティ（山札に追加され、ゲーム中ずっと入る）」か「ブロック削除カード（手札）」。</p>
+    <h3>↩ 取り消し</h3><p>酔って押し間違えたら「戻す」で直前の操作を取り消せます。進行は自動保存されます。</p></div>`);
+}
+async function openMore(){
+  const r = await modal({ title:'☰ メニュー',
+    html:`<div class="row r2">
+      <button class="btn" data-v="hist">📋<small>注文履歴</small></button>
+      <button class="btn" data-v="deck">🃏<small>山札を見る</small></button>
+      <button class="btn" data-v="edit">✏<small>盤面を微調整</small></button>
+      <button class="btn" data-v="settings">⚙<small>設定</small></button>
+      <button class="btn" data-v="howto">❓<small>遊び方</small></button>
+      <button class="btn" data-v="title">🏠<small>タイトルへ</small></button></div>`,
+    buttons:[{label:'閉じる', value:null}],
+    onOpen(el, close){ el.querySelectorAll('[data-v]').forEach(b => b.onclick = () => close(b.dataset.v)); }
+  });
+  if (r === 'hist') openHistory();
+  else if (r === 'deck') openDeck();
+  else if (r === 'edit'){ if (S.pending){ toast('配置中は編集できません', 'ng'); return; } openEditor('p2'); }
+  else if (r === 'settings') openSettings();
+  else if (r === 'howto') openHowto();
+  else if (r === 'title') ACTIONS.toTitle();
+}
+
+/* ========== 描画 ========== */
+const cv = $('#board'), ctx = cv.getContext('2d');
+let cellPx = 20, dpr = 1;
+function fit(){
+  const wrap = $('#boardWrap');
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  if (!w || !h) return;
+  const rows = viewRows(); fit.rows = rows;
+  cellPx = Math.max(6, Math.floor(Math.min(w / W, h / rows)));
+  dpr = window.devicePixelRatio || 1;
+  cv.width = cellPx * W * dpr; cv.height = cellPx * rows * dpr;
+  cv.style.width = cellPx * W + 'px'; cv.style.height = cellPx * rows + 'px';
+}
+new ResizeObserver(fit).observe($('#boardWrap'));
+
+function drawCell(x, y, color, alpha = 1){
+  const s = cellPx;
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color; ctx.fillRect(x*s+1, y*s+1, s-2, s-2);
+  ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x*s+1, y*s+1, s-2, Math.max(2, s*.16));
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x*s+1, y*s+s-1-Math.max(2, s*.12), s-2, Math.max(2, s*.12));
+  ctx.globalAlpha = 1;
+}
+function outlineCells(cells, color, width = 2, dash){
+  const s = cellPx; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+  cells.forEach(([x,y]) => { if (y >= 0) ctx.strokeRect(x*s+2, y*s+2, s-4, s-4); });
+  ctx.setLineDash([]);
+}
+function draw(now){
+  if (ui.title) return;
+  const rows = viewRows();
+  if (fit.rows !== rows) fit();
+  const s = cellPx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#05060b'; ctx.fillRect(0, 0, W*s, rows*s);
+  // 20段を超えた部分（限界突破ゾーン）は赤っぽく
+  const over = rows - H;
+  if (over > 0){ ctx.fillStyle = 'rgba(255,77,109,.10)'; ctx.fillRect(0, 0, W*s, over*s); }
+  ctx.strokeStyle = '#151729'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 1; x < W; x++){ ctx.moveTo(x*s+.5, 0); ctx.lineTo(x*s+.5, rows*s); }
+  for (let y = 1; y < rows; y++){ ctx.moveTo(0, y*s+.5); ctx.lineTo(W*s, y*s+.5); }
+  ctx.stroke();
+
+  const board = eng ? eng.board : S.board;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < W; x++) if (board[y][x]) drawCell(x, y, COLORS[board[y][x]]);
+
+  // 元の天井（20段目）のライン。ブロックがそれより上にあるときだけ表示
+  if (!eng && over > 0 && topRow(board) < over){
+    const ly = over * s;
+    ctx.strokeStyle = 'rgba(255,77,109,.9)'; ctx.lineWidth = 2; ctx.setLineDash([6,4]);
+    ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(W*s, ly); ctx.stroke(); ctx.setLineDash([]);
+    const fs = Math.max(10, Math.min(13, s * .7));
+    ctx.font = `900 ${fs}px sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+    const lbl = `▲ 限界突破 +${over - topRow(board)}段`;
+    const tw = ctx.measureText(lbl).width;
+    ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(W*s - tw - 8, ly - fs - 4, tw + 6, fs + 3);
+    ctx.fillStyle = '#ff8099'; ctx.fillText(lbl, W*s - 4, ly - 2);
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+  }
+
+  if (eng && eng.cur && !eng.over){
+    const gy = eng.ghostY();
+    outlineCells(absCells({...eng.cur, y:gy}), COLORS[TID[eng.cur.t]] + 'aa', 2);
+    absCells(eng.cur).forEach(([x,y]) => { if (y >= 0) drawCell(x, y, COLORS[TID[eng.cur.t]]); });
+  }
+
+  if (!eng && S.phase !== 'p1over'){
+    const a = .55 + .35 * Math.sin(now / 280);
+    ctx.strokeStyle = `rgba(255,201,74,${a})`; ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, (rows-1)*s+1.5, W*s-3, s-3);
+  }
+
+  if (S.pending && S.phase === 'p2'){
+    const p = S.pending, col = COLORS[TID[p.t]], bad = collide(S.board, p);
+    if (!bad && ruleGravity()){
+      const q = landing(p);
+      if (q.y !== p.y){ absCells(q).forEach(([x,y]) => drawCell(x, y, col, .35)); outlineCells(absCells(q), '#ffffff99', 2, [4,3]); }
+    }
+    if (bad){
+      absCells(p).forEach(([x,y]) => drawCell(x, y, '#ff4d6d', .7));
+      outlineCells(absCells(p), '#ff4d6d', 3);
+    } else {
+      absCells(p).forEach(([x,y]) => drawCell(x, y, col));
+      outlineCells(absCells(p), '#fff', 2);
+    }
+  }
+
+  if (S.delMode){
+    ctx.strokeStyle = '#ff4d6d'; ctx.lineWidth = 3;
+    S.delMode.sel.forEach(([x,y]) => {
+      ctx.fillStyle = 'rgba(255,77,109,.55)'; ctx.fillRect(x*s, y*s, s, s);
+      ctx.beginPath(); ctx.moveTo(x*s+4, y*s+4); ctx.lineTo(x*s+s-4, y*s+s-4); ctx.moveTo(x*s+s-4, y*s+4); ctx.lineTo(x*s+4, y*s+s-4); ctx.stroke();
+    });
+  }
+}
+
+let liveCache = {};
+let ttReached = false;   // テトリスタイムで目標点に届いたか（HUD を描き直しても消えないよう別管理）
+function updateLive(){
+  $('#pauseOv').hidden = !(eng && eng.paused && !eng.over);
+  if (eng){
+    const sc = $('#hScore'); if (sc && liveCache.score !== eng.score){ sc.textContent = eng.score.toLocaleString(); liveCache.score = eng.score; }
+    const m = eng.speedMul();
+    const sp = $('#hSpeed'); if (sp) sp.textContent = '×' + m.toFixed(1);
+    const step = Math.floor(m);   // ×2, ×3, ×4… に上がるたびに演出
+    if (eng.speedStep !== undefined && step > eng.speedStep && !eng.paused && !eng.over){ showBanner(`SPEED UP! ×${step}`); buzz(40); }
+    eng.speedStep = step;
+    const nx = $('#hNext'); if (nx && liveCache.next !== eng.next + S.phase){ nx.innerHTML = pieceSVG(eng.next, 9); liveCache.next = eng.next + S.phase; }
+    if (eng.mode === 'tt'){
+      const pr = $('#hProg'); if (pr) pr.style.width = Math.min(100, eng.score / S.settings.ttTarget * 100) + '%';
+      const rest = $('#hRest');
+      if (rest){ const r = S.settings.ttTarget - eng.score; rest.textContent = r > 0 ? `目標まであと ${r.toLocaleString()}` : `🎁 目標達成！ ベスト ${Math.max(BEST.tt, eng.score).toLocaleString()}`; }
+      if (eng.score >= S.settings.ttTarget && !ttReached && !eng.over){
+        ttReached = true; showBanner('目標達成！'); buzz([60,40,60]); confetti(30); renderControls();
+      }
+    }
+  }
+  const tag = $('#pieceTag');
+  if (S.pending && S.phase === 'p2'){
+    tag.hidden = false;
+    const key = S.pending.t + S.pending.src;
+    if (tag.dataset.k !== key){ tag.dataset.k = key; tag.innerHTML = `${pieceSVG(S.pending.t, 9)} ${S.pending.src === 'ace' ? 'エース' : S.pending.src === 'wild' ? '★W' : ''} ${S.pending.t}`; }
+  } else tag.hidden = true;
+}
+
+function renderHud(){
+  const h = $('#hud'); let html = '';
+  if (S.phase === 'p1'){
+    html = `<div class="hud"><div class="ptitle">PHASE 1<small>盤面づくり</small></div>
+      <div class="hstat score"><small>SCORE</small><b id="hScore">0</b></div><div class="hstat"><small>SPEED</small><b id="hSpeed">×1.0</b></div>
+      <div class="hstat next"><small>NEXT</small><span id="hNext"></span></div><div class="sp"></div>
+      <button class="hbtn" data-act="pause">⏸</button><button class="hbtn" data-act="p1finish">✅<small>確定</small></button></div>`;
+  } else if (S.phase === 'tt'){
+    html = `<div class="hud tthud"><div class="ptitle">⚡TT<small>目標 ${S.settings.ttTarget.toLocaleString()}</small></div>
+      <div class="hstat score"><small>SCORE</small><b id="hScore">0</b></div><div class="hstat"><small>SPEED</small><b id="hSpeed">×1.0</b></div>
+      <div class="hstat next"><small>NEXT</small><span id="hNext"></span></div><div class="sp"></div>
+      <button class="hbtn" data-act="pause">⏸</button>
+      <button class="hbtn" data-act="ttQuit">✖<small>やめる</small></button>
+      <div class="ttbar"><div class="progress"><div id="hProg"></div></div><span id="hRest"></span></div></div>`;
+  } else if (S.phase === 'edit'){
+    html = `<div class="hud"><div class="ptitle">✏ 盤面エディタ<small>タップ/なぞって塗る・同じ色をタップで消去</small></div></div>`;
+  } else if (S.phase === 'p1over'){
+    html = `<div class="hud"><div class="ptitle">GAME OVER<small>この盤面でスタート</small></div></div>`;
+  } else {
+    const f = S.menu.filter(m => m.type === 'food').length, d = S.menu.filter(m => m.type === 'drink').length;
+    const stackH = S.board.length - topRow(S.board);
+    html = `<div class="hud"><div class="stock"><small>ストック</small><b>${S.stock}${S.carry ? '<i>+½</i>' : ''}</b></div>
+      <div class="hstat" id="hDeck"><small>山札</small><b>${S.deck ? deckTotal() : 0}${S.bonusW ? `<small style="color:var(--gold)">★${S.bonusW}</small>` : ''}</b></div>
+      <div class="hstat"><small>品/杯</small><b>${f}/${d}</b></div>
+      <div class="hstat"><small>高さ</small><b style="color:${stackH > H ? 'var(--ng)' : 'inherit'}">${stackH}<small>段</small></b></div>
+      <div class="sp"></div><button class="hbtn" data-act="more">☰</button></div>`;
+  }
+  h.innerHTML = html; liveCache = {};
+}
+
+function renderControls(){
+  const c = $('#controls'); let h = '';
+  const pad = `<div class="row r3">
+      <button class="btn g" data-tap="rotL">⟲<small>左回転</small></button>
+      <button class="btn g" data-tap="rotR">⟳<small>右回転</small></button>
+      <button class="btn g primary" data-tap="hard">⤓<small>ドロップ</small></button>
+      <button class="btn g" data-hold="left">◀</button>
+      <button class="btn g" data-hold="down">▼</button>
+      <button class="btn g" data-hold="right">▶</button></div>`;
+  switch (S.phase){
+    case 'p1': h = pad; break;
+    case 'tt':
+      h = (ttReached ? `<button class="btn gold" data-act="ttFinish">🎁 報酬獲得<small>ここで終了してカードをもらう（続ければハイスコア狙い）</small></button>` : '') + pad;
+      break;
+    case 'p1over': h = `<button class="btn primary" data-act="p1overPrompt">次へ ▶</button>`; break;
+    case 'edit':
+      h = `<div class="palette">${[8,1,2,3,4,5,6,7,0].map(v => `<button class="sw ${S.editColor===v?'on':''}" data-act="pal" data-v="${v}" style="background:${v ? COLORS[v] : '#0b0c16'}">${v ? '' : '消'}</button>`).join('')}</div>
+        <div class="row r3"><button class="btn" data-act="edClear">🧹<small>全消去</small></button><button class="btn" data-act="edRand">🎲<small>ランダム</small></button><button class="btn primary" data-act="edDone">✔ 完了</button></div>`;
+      break;
+    case 'clear':
+      h = `<div class="row r2"><button class="btn gold" data-act="showResult">🎉 結果</button><button class="btn primary" data-act="newGame">🔄 新しいゲーム</button></div>`;
+      break;
+    case 'p2':
+      if (S.pending){
+        const cl = ruleClassic();
+        h = `${timer ? '<div class="tbarw"><div id="tbar"></div></div>' : ''}
+          <div class="row r3">
+            <button class="btn g" data-tap="rotL">⟲</button>
+            <button class="btn g" data-hold="up" ${cl ? 'disabled' : ''}>▲</button>
+            <button class="btn g" data-tap="rotR">⟳</button>
+            <button class="btn g" data-hold="left">◀</button>
+            <button class="btn g" data-hold="down">▼</button>
+            <button class="btn g" data-hold="right">▶</button>
+            <button class="btn" data-act="undo">↩<small>取り消し</small></button>
+            <button class="btn ok span2" data-tap="place">✔ ここに置く<small>${cl ? '真下に落とす' : ruleGravity() ? '盤面タップでも移動OK・下に落ちる' : '盤面タップでも移動OK'}</small></button>
+          </div>`;
+      } else if (S.delMode){
+        h = `<div class="hint">消したいブロックをタップ（${S.delMode.sel.length} / ${S.settings.delCount}）</div>
+          <div class="row r2"><button class="btn" data-act="delCancel">キャンセル</button><button class="btn primary" data-act="delDo" ${S.delMode.sel.length ? '' : 'disabled'}>✂ 削除する</button></div>`;
+      } else {
+        const inc = S._incoming;
+        const grp = (n, kind, cls, act, face, lbl) => {
+          if (!n) return '';
+          const shown = Math.min(n, 4);
+          return `<div class="hgroup">${Array.from({length:shown}, (_, i) =>
+            `<button class="mcard ${cls} ${inc === kind && i === shown-1 ? 'incoming' : ''}" data-act="${act}">${face}<small>${lbl}</small></button>`).join('')}${n > 1 ? `<span class="hcount">×${n}</span>` : ''}</div>`;
+        };
+        const bonus = S.delTokens ? `<div class="hand"><span class="hlabel">手札</span>
+            ${grp(S.delTokens, 'D', 'del', 'delStart', '✂', '削除')}
+            <span class="hhint">タップで使う<br>テトリスタイムで増える</span></div>` : '';
+        h = `${bonus}<div class="row r3">
+            <button class="btn blue span2" data-act="menuIn">🍺 飲食を登録<small>完食・飲み切りで +1</small></button>
+            <button class="btn" data-act="hist">📋<small>履歴</small></button>
+            <button class="btn primary span2" data-act="draw" ${S.stock ? '' : 'disabled'}>🃏 カードを引く<small>ストック -1</small></button>
+            <button class="btn" data-act="exclude" ${S.stock ? '' : 'disabled'}>✂<small>除外 -1</small></button>
+            <button class="btn" data-act="undo" ${S.undo.length ? '' : 'disabled'}>↩<small>1手戻す</small></button>
+            <button class="btn" data-act="tt">⚡<small>テトリスタイム</small></button>
+            <button class="btn" data-act="more">☰<small>メニュー</small></button></div>`;
+      }
+      break;
+  }
+  c.innerHTML = h;
+}
+
+function renderTitle(){
+  const has = S.phase !== 'title';
+  const lbl = {p1:'フェーズ1（盤面づくり）', p1over:'盤面確定前', edit:'盤面エディタ', p2:'大食いテトリス本番', tt:'テトリスタイム', clear:'クリア済み'}[S.phase] || '';
+  $('#title').innerHTML = `<div class="logo">🏮</div><h1>居酒屋テトリス<span>大食い連動型パズル</span></h1>
+    <div class="menu">
+      ${has ? `<button class="btn primary" data-act="resume">▶ 続きから<small>${lbl}${S.phase==='p2'?`・ストック${S.stock}`:''}</small></button>` : ''}
+      <button class="btn ${has ? '' : 'primary'}" data-act="newP1">🎮 テトリスで盤面を作る<small>ゲームオーバー時の盤面でスタート</small></button>
+      <button class="btn" data-act="newEdit">✏ エディタで盤面を作る</button>
+      <div class="row r2"><button class="btn" data-act="howto">❓ 遊び方</button><button class="btn" data-act="settings">⚙ 設定</button></div>
+    </div>`;
+}
+
+function render(){
+  $('#title').hidden = !ui.title; $('#app').hidden = ui.title;
+  if (ui.title) renderTitle();
+  else { renderHud(); renderControls(); fit(); }
+}
+
+/* ========== 入力 ========== */
+const ACTIONS = {
+  resume(){ ui.title = false; render(); },
+  async newP1(){ if (S.phase !== 'title' && !await confirmM('新しく始める', '<div class="bigmsg">今の進行状況は消えます。<br>よろしいですか？</div>', '始める', 'primary')) return; eng = null; S = newState(S.settings); startP1(); },
+  async newEdit(){ if (S.phase !== 'title' && !await confirmM('新しく始める', '<div class="bigmsg">今の進行状況は消えます。<br>よろしいですか？</div>', '始める', 'primary')) return; eng = null; S = newState(S.settings); openEditor('new'); },
+  async newGame(){ if (!await confirmM('新しいゲーム', '<div class="bigmsg">タイトルに戻って<br>最初から始めますか？</div>', 'はい')) return; eng = null; timer = null; S = newState(S.settings); save(); ui.title = true; render(); },
+  howto: openHowto, settings: openSettings,
+  toTitle(){ if (eng) eng.paused = true; ui.title = true; render(); },
+  pause(){ if (eng) eng.paused = !eng.paused; },
+  resumeEng(){ if (eng) eng.paused = false; },
+  async p1finish(){
+    if (!eng) return; eng.paused = true;
+    if (await confirmM('盤面を確定', '<div class="bigmsg">今の盤面（落下中のブロック除く）で<br>大食いテトリスを始めますか？</div>', '確定')) { eng.over = true; p1Over(); }
+    else eng.paused = false;
+  },
+  p1overPrompt: p1OverPrompt,
+  async ttQuit(){
+    if (!eng) return; eng.paused = true;
+    const msg = ttReached ? '終了して報酬を受け取りますか？' : `途中でやめますか？<br><small style="color:var(--sub)">（目標 ${S.settings.ttTarget.toLocaleString()} 点未満なので報酬なし）</small>`;
+    if (await confirmM('テトリスタイム終了', `<div class="bigmsg">${msg}</div>`, ttReached ? '報酬獲得' : 'やめる')) ttEnd(false); else eng.paused = false;
+  },
+  ttFinish(){ ttEnd(false); },
+  pal(b){ S.editColor = +b.dataset.v; save(); renderControls(); },
+  edClear(){ S.board = emptyBoard(); save(); },
+  edRand(){ S.board = randomBoard(); save(); },
+  edDone: editorDone,
+  showResult, more: openMore, menuIn: openMenuInput, hist: openHistory,
+  draw: drawCard, exclude: excludeCard, undo: doUndo, tt: startTT, wild: useWild,
+  delStart(){ if (S.delTokens < 1 || S.pending) return; S.delMode = {sel: []}; save(); render(); },
+  delCancel(){ S.delMode = null; save(); render(); },
+  async delDo(){
+    const sel = S.delMode.sel; if (!sel.length) return;
+    if (!await confirmM('✂ ブロック削除', `<div class="bigmsg">${sel.length}個のブロックを削除しますか？</div>`, '削除する')) return;
+    pushUndo('ブロック削除');
+    sel.forEach(([x,y]) => S.board[y][x] = 0);
+    S.delTokens--; S.delMode = null; fitBoard(); save(); render(); toast(`${sel.length}個削除しました`, 'good');
+  },
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  if (b.closest('.modal-back')) return;
+  const f = ACTIONS[b.dataset.act]; if (f) f(b);
+});
+
+function gameInput(a, first = true){
+  if (modalDepth) return;
+  if (eng){
+    switch (a){
+      case 'left': eng.move(-1); break; case 'right': eng.move(1); break;
+      case 'down': if (first){ eng.softing = true; eng.soft(); } break;
+      case 'up': case 'rotR': eng.rotate(1); break; case 'rotL': eng.rotate(-1); break;
+      case 'hard': case 'place': eng.hard(); break;
+    }
+  } else if (S.phase === 'p2' && S.pending){
+    switch (a){
+      case 'left': movePending(-1, 0); break; case 'right': movePending(1, 0); break;
+      case 'down': movePending(0, 1); break; case 'up': movePending(0, -1); break;
+      case 'rotR': rotatePending(1); break; case 'rotL': rotatePending(-1); break;
+      case 'place': case 'hard': placeConfirm(false); break;
+    }
+  }
+}
+function gameInputEnd(a){ if (eng && a === 'down') eng.softing = false; }
+
+document.addEventListener('pointerdown', e => {
+  const hb = e.target.closest('[data-hold]'), tb = e.target.closest('[data-tap]');
+  if (!hb && !tb) return;
+  const b = hb || tb; if (b.disabled) return;
+  e.preventDefault(); buzz(8);
+  b.classList.add('pressed');
+  if (tb){
+    gameInput(tb.dataset.tap);
+    const end = () => { b.classList.remove('pressed'); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+    window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    return;
+  }
+  const a = hb.dataset.hold;
+  gameInput(a, true);
+  let t = setTimeout(function rep(){ gameInput(a, false); t = setTimeout(rep, a === 'down' && eng ? 1000 : 55); }, 170);
+  const end = () => { clearTimeout(t); b.classList.remove('pressed'); gameInputEnd(a); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+  window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+});
+
+// 盤面タップ
+let paintVal = null;
+function boardPointer(e, first){
+  const r = cv.getBoundingClientRect();
+  const rows = viewRows();
+  const col = Math.floor((e.clientX - r.left) / r.width * W), row = Math.floor((e.clientY - r.top) / r.height * rows);
+  if (col < 0 || col >= W || row < 0 || row >= rows) return;
+  if (modalDepth) return;
+  if (eng){ if (first) eng.rotate(1); return; }
+  if (S.phase === 'edit'){
+    if (first) paintVal = S.board[row][col] === S.editColor ? 0 : S.editColor;
+    if (paintVal !== null && S.board[row][col] !== paintVal){ S.board[row][col] = paintVal; }
+    return;
+  }
+  if (S.phase !== 'p2') return;
+  if (S.delMode){ if (first) delToggle(col, row); return; }
+  if (S.pending && !ruleClassic()) moveToCell(col, row);
+}
+cv.addEventListener('pointerdown', e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch(_){} boardPointer(e, true); });
+cv.addEventListener('pointermove', e => { if (e.buttons || e.pointerType === 'touch') { if (e.pointerType === 'touch' && !e.isPrimary) return; if (e.buttons || e.pressure > 0) boardPointer(e, false); } });
+cv.addEventListener('pointerup', () => { if (S.phase === 'edit' && paintVal !== null){ paintVal = null; save(); } });
+
+// キーボード（PCテスト用）
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || modalDepth || ui.title) return;
+  const map = {ArrowLeft:'left', ArrowRight:'right', ArrowDown:'down', ArrowUp: eng ? 'rotR' : 'up', z:'rotL', x:'rotR', ' ':'place', Enter:'place'};
+  const a = map[e.key]; if (!a) return;
+  e.preventDefault(); gameInput(a, !e.repeat);
+});
+document.addEventListener('keyup', e => { if (e.key === 'ArrowDown') gameInputEnd('down'); });
+
+// ズーム・スクロール防止
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('touchmove', e => { if (!e.target.closest('.scroll')) e.preventDefault(); }, {passive:false});
+document.addEventListener('dblclick', e => e.preventDefault());
+document.addEventListener('contextmenu', e => { if (!e.target.closest('input')) e.preventDefault(); });
+
+/* ========== スリープ防止 ========== */
+let wakeLock = null;
+async function keepAwake(){
+  try {
+    if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible'){
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    }
+  } catch(e){}
+}
+document.addEventListener('pointerdown', keepAwake, {capture:true});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') keepAwake();
+  else { if (eng) { eng.paused = true; S[eng.mode] = eng.serialize(); } save(); }
+});
+window.addEventListener('pagehide', () => { if (eng && !eng.over) S[eng.mode] = eng.serialize(); save(); });
+
+/* ========== メインループ ========== */
+let lastT = 0;
+function loop(now){
+  const dt = Math.min(100, now - (lastT || now)); lastT = now;
+  if (eng && !ui.title && modalDepth === 0) eng.tick(dt);
+  tickTimer(now);
+  draw(now);
+  updateLive();
+  requestAnimationFrame(loop);
+}
+
+/* ========== 起動 ========== */
+(function boot(){
+  if (S.phase === 'p1' || S.phase === 'tt'){
+    const saved = S[S.phase];
+    if (S.phase === 'tt' && !saved) S.phase = 'p2';
+    else { eng = new Classic(S.phase, saved); hookEng(); if (saved) eng.paused = true; ttReached = S.phase === 'tt' && eng.score >= S.settings.ttTarget; }
+  }
+  if (S.phase === 'p2' && !S.deck) S.deck = freshDeck();
+  if (S.phase === 'p2') fitBoard();
+  if (S.outCard && !S.pending && !S.pendingAce) returnOut();
+  ui.title = S.phase === 'title';
+  render();
+  if (S.pending) startTimer();
+  if (S.phase === 'p1over') p1OverPrompt();
+  if (S.pendingAce) acePick();
+  if (!ui.title) toast('前回の続きから再開しました');
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
