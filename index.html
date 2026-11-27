@@ -936,8 +936,10 @@ async function p1OverPrompt(){
   if (r === 'retry') startP1(); else if (r === 'edit') openEditor('new'); else startP2();
 }
 function startP2(){
-  const keep = {settings:S.settings, board:S.board};
+  // テトリスタイムの基準スコア＝盤面づくりのスコア（盤面づくりをしていない・0点のときは設定の値）
+  const keep = {settings:S.settings, board:S.board, base: S.lastP1 && S.lastP1.score};
   S = newState(keep.settings); S.board = keep.board;
+  S.ttBase = keep.base > 0 ? keep.base : null;
   S.phase = 'p2'; S.deck = freshDeck(); S.startedAt = Date.now(); fitBoard();
   ui.title = false; save(); render();
   showBanner('大食いテトリス 開始！');
@@ -1301,7 +1303,8 @@ function showResult(){
 /* ========== テトリスタイム ========== */
 // 宣言した報酬に必要なスコア（この点数を「超え」たら達成）
 //   W：オールマイティ追加 → 基準スコア超え / D：ブロック削除 → 基準スコアの2倍超え
-const ttNeed = goal => (goal === 'D' ? 2 : 1) * (+S.settings.ttTarget || 10000);
+const ttBase = () => S.ttBase || +S.settings.ttTarget || 10000;
+const ttNeed = goal => (goal === 'D' ? 2 : 1) * ttBase();
 const TT_GOAL_NAME = {W:'★ オールマイティ追加', D:'✂ ブロック削除'};
 // 次にテトリスタイムができるまでの残り時間（ミリ秒）。0なら今すぐできる
 function ttWaitMs(){
@@ -1316,9 +1319,10 @@ async function startTT(){
   if (w > 0){ toast(`テトリスタイムは1時間に1回。あと${fmtWait(w)}`, 'ng'); buzz(80); return; }
   const cost = +S.settings.ttCost||0;
   if (S.stock < cost){ toast(`ストックが${cost}必要です`, 'ng'); buzz(80); return; }
-  const base = +S.settings.ttTarget || 10000;
+  const base = ttBase();
   const goal = await modal({ title:'⚡ テトリスタイム：目標を宣言',
     html:`<p style="margin-bottom:8px">プレイ前に、狙う報酬を<b>1つだけ</b>宣言してください。</p>
+      <p class="ttnote" style="margin:0 0 8px">基準スコア：<b>${base.toLocaleString()}点</b>（${S.ttBase ? '盤面づくりのスコア' : '設定の値'}）</p>
       <div class="cardpick ttgoal">
         <button data-k="W">${cardFace('W')}<span class="need">${base.toLocaleString()}点<b>超え</b></span></button>
         <button data-k="D">${cardFace('D')}<span class="need">${(base*2).toLocaleString()}点<b>超え</b></span></button></div>
@@ -1370,7 +1374,7 @@ async function openSettings(){
     html:`<label class="f">配置タイマー<select id="sTimer">${[0,3,5,10].map(v => opt(v, st.timer, v ? v+'秒' : 'なし')).join('')}</select></label>
       <label class="f">テトリスの操作<select id="sCtrl">${opt('swipe', st.ctrl, 'スワイプ＆タップ')}${opt('both', st.ctrl, 'スワイプ＋ボタンも表示')}</select></label>
       <label class="f">盤面づくりの時間加速<select id="sP1Speed">${opt('off', st.p1Speed, 'なし')}${opt('normal', st.p1Speed, '普通（1分で2倍速）')}${opt('fast', st.p1Speed, '速い（30秒で2倍速）')}${opt('hell', st.p1Speed, '地獄（15秒で2倍速）')}</select></label>
-      <label class="f">テトリスタイムの基準スコア<input id="sTarget" type="number" inputmode="numeric" min="100" step="1000" value="${st.ttTarget}"></label>
+      <label class="f"><span>テトリスタイムの基準スコア<br><small style="font-weight:500;color:var(--sub)">盤面づくりをしなかったとき</small></span><input id="sTarget" type="number" inputmode="numeric" min="100" step="1000" value="${st.ttTarget}"></label>
       <label class="f">テトリスタイムの間隔（分）<input id="sInterval" type="number" inputmode="numeric" min="0" max="600" value="${st.ttInterval}"></label>
       <label class="f">テトリスタイム消費ストック<input id="sCost" type="number" inputmode="numeric" min="0" max="10" value="${st.ttCost}"></label>
       <label class="f">削除ボーナスのブロック数<input id="sDel" type="number" inputmode="numeric" min="1" max="20" value="${st.delCount}"></label>
@@ -1401,7 +1405,7 @@ function openHowto(){
       <li>10ラインごとにレベルアップ。Lv1は1マス1秒、Lv10は約0.06秒、Lv20以上は出た瞬間に着地（20G）</li></ul>
     <h3>⚡ テトリスタイム</h3><ul>
       <li>1時間に1回だけ挑戦できる（間隔は設定で変更可）</li>
-      <li>プレイ前に狙う報酬を1つ宣言：★オールマイティ追加（基準スコア超え）か、✂ブロック削除（基準スコアの2倍超え）。基準は1万点（設定で変更可）</li>
+      <li>プレイ前に狙う報酬を1つ宣言：★オールマイティ追加（基準スコア超え）か、✂ブロック削除（基準スコアの2倍超え）。基準スコアは<b>盤面づくりのスコア</b>（ランダム盤面・エディタで始めたときは設定の値＝初期1万点）</li>
       <li>宣言した目標を超えたときだけ報酬を獲得。届かなければ報酬なし（2倍を狙って失敗しても、オールマイティには変わらない）</li>
       <li>★オールマイティは山札にずっと入り、引くと好きなブロックを置ける。✂ブロック削除は盤面のブロックを10個まで選んで消せる</li></ul>
     <h3>↩ 取り消し</h3><p>酔って押し間違えたら「戻す」で直前の操作を取り消せます。進行は自動保存されます。</p></div>`);
